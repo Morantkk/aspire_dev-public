@@ -170,7 +170,11 @@ def main(argv: list[str] | None = None) -> int:
             from .visualizer import System2Visualizer
 
             visualizer = System2Visualizer(
-                runtime.session, allow_motion=args.allow_motion, host=args.host, port=args.viser_port
+                runtime.session,
+                allow_motion=args.allow_motion,
+                host=args.host,
+                port=args.viser_port,
+                model_path=env.config.model_urdf,
             )
             stack.callback(visualizer.close)
         uvicorn.run(create_app(runtime.session), host=args.host, port=args.port)

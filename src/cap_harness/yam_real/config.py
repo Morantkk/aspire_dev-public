@@ -133,6 +133,19 @@ class YamMotorConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class YamAirbotConfig:
+    """The AIRBOT vendor runtime an arm server bridges to. Not used by harness clients.
+
+    The vendor ``fsm_node`` owns CAN, the motor gains and gravity compensation,
+    and publishes each arm under a ROS 2 namespace equal to its serial number.
+    """
+
+    namespaces: Mapping[str, str]
+    gripper_open_m: float
+    """Jaw opening, in metres, that a normalized gripper command of 1.0 means."""
+
+
+@dataclass(frozen=True, slots=True)
 class YamControllerConfig:
     control_frequency_hz: float
     """Rate a caller is expected to issue discrete steps at (level 0)."""
@@ -224,7 +237,7 @@ class YamStationConfig:
     planning_workspace_lower: np.ndarray
     planning_workspace_upper: np.ndarray
     controller: YamControllerConfig
-    motors: YamMotorConfig
+    motors: YamMotorConfig | None
     camera: YamCameraConfig
     #: Cameras opened for their images only, keyed by role. They carry no
     #: intrinsics and no ``base_from_camera``, and deliberately are NOT checked
@@ -238,9 +251,13 @@ class YamStationConfig:
     aux_cameras: Mapping[str, YamAuxCameraConfig]
     calibration: YamCalibrationBundle
     model_xml: Path
-    arm_model_xml: Path
+    arm_model_xml: Path | None
     config_sha256: str
     source_path: Path
+    #: Set instead of ``motors`` when ``arm_driver`` is ``airbot_ros2``.
+    airbot: YamAirbotConfig | None = None
+    #: Articulated URDF of the same station as ``model_xml``, for the live 3D view.
+    model_urdf: Path | None = None
 
     @property
     def ready_joint_positions(self) -> Mapping[str, np.ndarray]:
@@ -436,30 +453,50 @@ def load_yam_station_config(
         ),
     )
 
-    raw_motors = data["motors"]
-    arm_ids = tuple(int(value) for value in raw_motors["arm_motor_ids"])
-    arm_types = tuple(str(value) for value in raw_motors["arm_motor_types"])
-    if len(arm_ids) != 6 or len(arm_types) != 6:
-        raise ValueError("motors must describe exactly six arm joints")
-    if int(raw_motors["gripper_sign"]) not in (-1, 1):
-        raise ValueError("motors.gripper_sign must be -1 or 1")
-    motors = YamMotorConfig(
-        bustype=str(raw_motors["bustype"]),
-        arm_motor_ids=arm_ids,
-        arm_motor_types=arm_types,
-        gripper_motor_id=int(raw_motors["gripper_motor_id"]),
-        gripper_motor_type=str(raw_motors["gripper_motor_type"]),
-        gripper_sign=int(raw_motors["gripper_sign"]),
-        gripper_velocity_limit=_positive(
-            raw_motors["gripper_velocity_limit"], "motors.gripper_velocity_limit"
-        ),
-        gripper_torque_limit_nm=_positive(
-            raw_motors["gripper_torque_limit_nm"], "motors.gripper_torque_limit_nm"
-        ),
-        gravity_comp_factor=_positive(
-            raw_motors["gravity_comp_factor"], "motors.gravity_comp_factor"
-        ),
-    )
+    # Which level-2 server drives the arms. DaMiao stations describe their motor
+    # bus; AIRBOT stations describe the vendor runtime that owns it instead.
+    arm_driver = str(data.get("arm_driver", "damiao"))
+    motors: YamMotorConfig | None = None
+    airbot: YamAirbotConfig | None = None
+    if arm_driver == "airbot_ros2":
+        raw_airbot = data.get("airbot")
+        if not isinstance(raw_airbot, dict) or set(raw_airbot.get("namespaces", ())) != set(
+            ARM_NAMES
+        ):
+            raise ValueError("airbot.namespaces must name the left and right arm namespaces")
+        airbot = YamAirbotConfig(
+            namespaces=MappingProxyType(
+                {name: str(raw_airbot["namespaces"][name]).strip("/") for name in ARM_NAMES}
+            ),
+            gripper_open_m=_positive(raw_airbot["gripper_open_m"], "airbot.gripper_open_m"),
+        )
+    elif arm_driver == "damiao":
+        raw_motors = data["motors"]
+        arm_ids = tuple(int(value) for value in raw_motors["arm_motor_ids"])
+        arm_types = tuple(str(value) for value in raw_motors["arm_motor_types"])
+        if len(arm_ids) != 6 or len(arm_types) != 6:
+            raise ValueError("motors must describe exactly six arm joints")
+        if int(raw_motors["gripper_sign"]) not in (-1, 1):
+            raise ValueError("motors.gripper_sign must be -1 or 1")
+        motors = YamMotorConfig(
+            bustype=str(raw_motors["bustype"]),
+            arm_motor_ids=arm_ids,
+            arm_motor_types=arm_types,
+            gripper_motor_id=int(raw_motors["gripper_motor_id"]),
+            gripper_motor_type=str(raw_motors["gripper_motor_type"]),
+            gripper_sign=int(raw_motors["gripper_sign"]),
+            gripper_velocity_limit=_positive(
+                raw_motors["gripper_velocity_limit"], "motors.gripper_velocity_limit"
+            ),
+            gripper_torque_limit_nm=_positive(
+                raw_motors["gripper_torque_limit_nm"], "motors.gripper_torque_limit_nm"
+            ),
+            gravity_comp_factor=_positive(
+                raw_motors["gravity_comp_factor"], "motors.gravity_comp_factor"
+            ),
+        )
+    else:
+        raise ValueError("arm_driver must be 'damiao' or 'airbot_ros2'")
 
     raw_camera = data["camera"]
     role = str(raw_camera["role"])
@@ -530,13 +567,26 @@ def load_yam_station_config(
         raise ValueError("model.xml must remain within the cap_harness package") from exc
     if not model_xml.is_file():
         raise ValueError(f"station model XML not found: {model_xml}")
-    arm_model_xml = (package_root / str(raw_model["arm_xml"])).resolve()
-    try:
-        arm_model_xml.relative_to(package_root)
-    except ValueError as exc:
-        raise ValueError("model.arm_xml must remain within the cap_harness package") from exc
-    if not arm_model_xml.is_file():
-        raise ValueError(f"arm model XML not found: {arm_model_xml}")
+    # The single-arm model exists for the DaMiao server's gravity compensation;
+    # the AIRBOT runtime compensates gravity itself and needs none.
+    arm_model_xml = None
+    if arm_driver == "damiao" or raw_model.get("arm_xml"):
+        arm_model_xml = (package_root / str(raw_model["arm_xml"])).resolve()
+        try:
+            arm_model_xml.relative_to(package_root)
+        except ValueError as exc:
+            raise ValueError("model.arm_xml must remain within the cap_harness package") from exc
+        if not arm_model_xml.is_file():
+            raise ValueError(f"arm model XML not found: {arm_model_xml}")
+    model_urdf = None
+    if raw_model.get("urdf"):
+        model_urdf = (package_root / str(raw_model["urdf"])).resolve()
+        try:
+            model_urdf.relative_to(package_root)
+        except ValueError as exc:
+            raise ValueError("model.urdf must remain within the cap_harness package") from exc
+        if not model_urdf.is_file():
+            raise ValueError(f"station URDF not found: {model_urdf}")
 
     return YamStationConfig(
         station=station,
@@ -569,10 +619,13 @@ def load_yam_station_config(
         arm_model_xml=arm_model_xml,
         config_sha256=hashlib.sha256(raw_config).hexdigest(),
         source_path=path,
+        airbot=airbot,
+        model_urdf=model_urdf,
     )
 
 
 __all__ = [
+    "YamAirbotConfig",
     "YamArmConfig",
     "YamAuxCameraConfig",
     "YamCalibrationBundle",

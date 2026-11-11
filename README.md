@@ -10,6 +10,13 @@ ASPIRE is a new type of continual learning: "training" is skill refinement inste
 
 “Distributed training” is a panel of agents each practicing a different skill instead of sharded minibatches.
 
+> [!NOTE]
+> **This fork adapts the real-robot path to a bimanual AIRBOT Play station.**
+> Environments are managed with [pixi](pixi.toml). Start with the
+> [AIRBOT bring-up test plan](docs/airbot-bringup.md); the reference is
+> [Real AIRBOT Play](docs/airbot-real.md). The adaptation has passed off-robot
+> tests only.
+
 ## News
 
 - **[2026-10] ASPIRE v1.0 is out!** ASPIRE can now solve a Rubik's Cube, and it achieves 99% success on 80 LIBERO-Pro Goal / Object / Spatial / Long tasks and selected Robosuite, BEHAVIOR-1K tasks.

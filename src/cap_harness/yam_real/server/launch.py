@@ -28,6 +28,11 @@ def build_server(station: str, side: str, *, config_root: str | None = None) -> 
     if side not in config.arms:
         raise ValueError(f"station {station!r} has no arm {side!r}")
     arm = config.arms[side]
+    if config.airbot is not None:
+        from cap_harness.yam_real.server.airbot_robot import AirbotRobot, RosAirbotLink
+
+        link = RosAirbotLink(config.airbot.namespaces[side], label=side)
+        return FollowerArmServer(AirbotRobot(config, side, link), arm.port)
     motors = config.motors
     bus = DaMiaoBus(
         arm.can_interface,
@@ -59,6 +64,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
+    if args.calibrate_gripper and not hasattr(server.robot, "calibrate_gripper"):
+        print("error: this station's gripper needs no travel calibration", file=sys.stderr)
+        return 1
     server.serve(calibrate_gripper=args.calibrate_gripper)
     return 0
 

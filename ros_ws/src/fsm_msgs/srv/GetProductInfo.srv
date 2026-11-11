@@ -1,0 +1,8 @@
+---
+string product_type
+string sn
+bool is_sim
+string[] interfaces
+string[] arm_types
+string[] eef_types
+string[] fw_versions

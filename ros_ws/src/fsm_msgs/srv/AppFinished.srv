@@ -1,0 +1,6 @@
+int16 MAX_DELAY_TIME = 60 # seconds
+
+int16 delay_time # seconds
+---
+bool ok
+string message

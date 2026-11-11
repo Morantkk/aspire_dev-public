@@ -59,6 +59,34 @@ MAX_GRAVITY_TORQUE_NM = 20.0
 JOINT_LIMIT_TOLERANCE_RAD = 0.01
 
 
+def validate_joint7_target(
+    config: YamStationConfig, side: str, joint_state: dict[str, Any]
+) -> np.ndarray:
+    """Check a joint7 target against the station limits, returning it."""
+    target = np.asarray(joint_state["pos"], dtype=np.float64).reshape(-1)
+    if target.size != ARM_DOF + 1:
+        raise ValueError(f"pos must contain {ARM_DOF + 1} entries; got {target.size}")
+    if not np.all(np.isfinite(target)):
+        raise ValueError("pos contains non-finite values")
+    arm = target[:ARM_DOF]
+    lower = config.joint_limits_lower - JOINT_LIMIT_TOLERANCE_RAD
+    upper = config.joint_limits_upper + JOINT_LIMIT_TOLERANCE_RAD
+    if np.any(arm < lower) or np.any(arm > upper):
+        offending = [
+            f"joint{index + 1}={arm[index]:+.4f} "
+            f"(limits {config.joint_limits_lower[index]:+.4f}"
+            f"..{config.joint_limits_upper[index]:+.4f})"
+            for index in range(ARM_DOF)
+            if arm[index] < lower[index] or arm[index] > upper[index]
+        ]
+        raise ValueError(
+            f"joint target outside the configured limits for {side!r}: " + ", ".join(offending)
+        )
+    if not 0.0 <= target[ARM_DOF] <= 1.0:
+        raise ValueError("gripper target must be normalized to [0, 1]")
+    return target
+
+
 class YamRobot:
     """One follower arm: motor bus, hold loop, and the observation it publishes."""
 
@@ -269,29 +297,7 @@ class YamRobot:
         Rejection happens here, before anything is buffered, so an out-of-range
         request never becomes the target the hold loop keeps re-sending.
         """
-        target = np.asarray(joint_state["pos"], dtype=np.float64).reshape(-1)
-        if target.size != self._num_motors:
-            raise ValueError(f"pos must contain {self._num_motors} entries; got {target.size}")
-        if not np.all(np.isfinite(target)):
-            raise ValueError("pos contains non-finite values")
-        arm = target[:ARM_DOF]
-        lower = self.config.joint_limits_lower - JOINT_LIMIT_TOLERANCE_RAD
-        upper = self.config.joint_limits_upper + JOINT_LIMIT_TOLERANCE_RAD
-        if np.any(arm < lower) or np.any(arm > upper):
-            offending = [
-                f"joint{index + 1}={arm[index]:+.4f} "
-                f"(limits {self.config.joint_limits_lower[index]:+.4f}"
-                f"..{self.config.joint_limits_upper[index]:+.4f})"
-                for index in range(ARM_DOF)
-                if arm[index] < lower[index] or arm[index] > upper[index]
-            ]
-            raise ValueError(
-                f"joint target outside the configured limits for {self.side!r}: "
-                + ", ".join(offending)
-            )
-        if not 0.0 <= target[self._gripper_index] <= 1.0:
-            raise ValueError("gripper target must be normalized to [0, 1]")
-        return target
+        return validate_joint7_target(self.config, self.side, joint_state)
 
     def command_joint_state(self, joint_state: dict[str, Any]) -> dict[str, Any]:
         """Validate and buffer one target. Acceptance is not arrival."""

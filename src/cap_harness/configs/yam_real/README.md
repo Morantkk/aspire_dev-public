@@ -9,5 +9,9 @@ Supply your own profiles through `--station-config-root`. Keep `station.yaml`,
 gripper measurements, and the hashed calibration bundle together. Robot model
 paths are relative to the installed `cap_harness` package.
 
+[`airbot-example/station.yaml`](airbot-example/station.yaml) is an uncalibrated
+reference profile for a bimanual AIRBOT Play station (`arm_driver: airbot_ros2`);
+see [the real AIRBOT guide](../../../../docs/airbot-real.md).
+
 See [the real YAM guide](../../../../docs/yam-real.md) and the
 [camera calibration workflow](../../yam_real/calibration/README.md).

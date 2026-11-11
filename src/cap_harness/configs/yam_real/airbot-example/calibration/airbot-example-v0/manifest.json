@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "bundle_id": "airbot-example-v0",
+  "station": "airbot-example",
+  "captured_at": "2026-11-11T00:00:00",
+  "calibration_sha256": "b6c74ace8de8d30743a81d657675479811d42a1154294ac571280c618bc3f46e",
+  "cameras": {
+    "top": {
+      "serial": "000000000000",
+      "resolution": [
+        1280,
+        720
+      ],
+      "intrinsics": [
+        [650.0, 0.0, 640.0],
+        [0.0, 650.0, 360.0],
+        [0.0, 0.0, 1.0]
+      ]
+    }
+  },
+  "provenance": {
+    "method": "placeholder: nominal top-down pose, NOT a calibration"
+  }
+}

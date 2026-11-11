@@ -149,7 +149,10 @@ def _yam_real_robot_config() -> str:
     config = yaml.safe_load(source.read_text(encoding="utf-8"))
     kinematics = config["robot_cfg"]["kinematics"]
 
-    urdf = (station / kinematics["urdf_path"]).resolve()
+    # A configured file names its URDF relative to its own description
+    # directory, laid out like the packaged one: <description>/curobo/<config>.
+    urdf_root = source.resolve().parents[1] if configured else station
+    urdf = (urdf_root / kinematics["urdf_path"]).resolve()
     if not urdf.is_file():
         raise FileNotFoundError(f"YAM real station URDF not found: {urdf}")
     # v1 keys the v2 loader rejects outright. The USD group describes an Isaac
@@ -214,8 +217,12 @@ def _yam_real_segmentation_config() -> str:
     config = yaml.safe_load(source.read_text(encoding="utf-8"))
     kinematics = config["robot_cfg"]["kinematics"]
 
+    configured = os.environ.get("CAP_HARNESS_CUROBO_YAM_REAL_CONFIG")
     spheres_path = (
-        Path(__file__).resolve().parents[2]
+        # A configured station ships its segmentation set beside its config.
+        Path(configured).with_name(Path(configured).stem + "_segmentation_spheres.yml")
+        if configured
+        else Path(__file__).resolve().parents[2]
         / "yam_real/description/station/curobo/yam_dual_segmentation_spheres.yml"
     )
     if not spheres_path.is_file():

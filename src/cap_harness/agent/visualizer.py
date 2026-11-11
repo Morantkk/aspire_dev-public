@@ -27,6 +27,7 @@ class System2Visualizer:
         allow_motion: bool = False,
         host: str = "127.0.0.1",
         port: int = 8080,
+        model_path: Path | None = None,
     ) -> None:
         self._session = session
         self._allow_motion = allow_motion
@@ -42,9 +43,10 @@ class System2Visualizer:
             raise RuntimeError(f"Visualizer port {port} is occupied; choose --viser-port.")
         self.server.scene.set_up_direction("+z")
         self._robot_root = self.server.scene.add_frame("/robot", show_axes=False, visible=False)
-        model_path = (
-            Path(__file__).resolve().parents[1] / "yam_real/description/station/station.urdf"
-        )
+        if model_path is None:
+            model_path = (
+                Path(__file__).resolve().parents[1] / "yam_real/description/station/station.urdf"
+            )
         try:
             self._robot = ViserUrdf(self.server, model_path, root_node_name="/robot")
         except BaseException:

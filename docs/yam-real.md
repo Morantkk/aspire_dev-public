@@ -4,6 +4,9 @@ The real-YAM adapter exposes the shared CAP API for two six-joint arms. Motion,
 including home and gripper commands, goes through `RealYamEnv.execute_action_batch`.
 Arm servers own CAN; the client runtime owns the cameras and recording.
 
+A bimanual AIRBOT Play station runs on this same runtime through a ROS 2 arm
+server; see [Real AIRBOT Play](airbot-real.md).
+
 ## Install and configure
 
 ```bash
