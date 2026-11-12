@@ -44,7 +44,7 @@ the existing bootstrap scripts through `pixi run providers-bootstrap`.
 | --- | --- | --- |
 | `test-airbot` | default | off-robot tests of the AIRBOT station |
 | `system2` | default | CAP MCP server and Viser page |
-| `bringup` | default | station profile and arm-server checks ([`scripts/airbot/bringup.py`](../scripts/airbot/bringup.py)) |
+| `bringup` | default | station profile, arm-server checks and motion smoke tests ([`scripts/airbot/bringup.py`](../scripts/airbot/bringup.py)) |
 | `mcp-call` | default | call one MCP tool of the running server |
 | `calibrate` | default | camera calibration |
 | `providers-bootstrap`, `providers-up` | default | build and start SAM3 and cuRobo |
@@ -116,6 +116,8 @@ target until a client commands one. Differences from the YAM server:
 `pixi run -e ros fake-vendor --station <station>` serves the same ROS interface
 without arms, so the bridge can be exercised end to end on any machine. Do not
 run it while the real vendor runtime is up: both would answer on one namespace.
+With `--guide-speed 0.05` joint 1 of a released arm drifts, as if a person moved
+it, which lets `bringup handguide` run without hardware.
 
 ## cuRobo
 

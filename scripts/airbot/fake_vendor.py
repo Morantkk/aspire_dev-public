@@ -32,8 +32,9 @@ GRIPPER_SPEED_M_S = 0.1
 
 
 class FakeArm(Node):
-    def __init__(self, namespace: str) -> None:
+    def __init__(self, namespace: str, guide_speed: float) -> None:
         super().__init__("fake_fsm_node", namespace=namespace)
+        self.guide_speed = guide_speed
         self.position = np.zeros(6)
         self.target = np.zeros(6)
         self.gripper = 0.0
@@ -66,6 +67,9 @@ class FakeArm(Node):
 
     def step(self) -> None:
         dt = 1.0 / RATE_HZ
+        if self.mode == SetControlMode.Request.GRAVITY_COMP:
+            # A stand-in for a person moving the released arm.
+            self.target[0] = self.position[0] + self.guide_speed * dt
         self.position += np.clip(
             self.target - self.position, -JOINT_SPEED_RAD_S * dt, JOINT_SPEED_RAD_S * dt
         )
@@ -87,12 +91,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--station", default="airbot-example")
     parser.add_argument("--config-root", default=None)
+    parser.add_argument(
+        "--guide-speed",
+        type=float,
+        default=0.0,
+        help="joint 1 speed while an arm is in gravity compensation, rad/s",
+    )
     args = parser.parse_args()
     config = load_yam_station_config(args.station, config_root=args.config_root)
     rclpy.init()
     executor = SingleThreadedExecutor()
     for side, namespace in config.airbot.namespaces.items():
-        executor.add_node(FakeArm(namespace))
+        executor.add_node(FakeArm(namespace, args.guide_speed))
         print(f"[fake-vendor] {side} arm on /{namespace}", flush=True)
     try:
         executor.spin()

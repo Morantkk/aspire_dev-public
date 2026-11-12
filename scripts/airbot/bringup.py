@@ -10,6 +10,8 @@ runtime does, prints a JSON report and ends with ``<NAME> PASS`` or
     pixi run bringup server-check --station <station>
     pixi run bringup jog --station <station> --arm left --joint 6 --confirm-motion
     pixi run bringup gripper --station <station> --arm left --confirm-motion
+    pixi run bringup sweep --station <station> --arm left --joint 6 --confirm-motion
+    pixi run bringup handguide --station <station> --arm left --confirm-motion
     pixi run bringup install-calibration --station <station> \
         --calibration outputs/calibration/top/calibration.json
 """
@@ -35,6 +37,11 @@ EXAMPLE_PROFILE = (
 STREAM_HZ = 60.0
 #: Largest jog this tool will perform, radians.
 MAX_JOG_RAD = 0.2
+#: Largest swing and highest speed of the recorded sweep.
+MAX_SWEEP_RAD = 0.4
+MAX_SWEEP_SPEED_RAD_S = 1.0
+#: Smallest hand-guided displacement that makes the retake check meaningful, radians.
+MIN_HANDGUIDE_RAD = 0.1
 
 
 def _finish(name: str, report: dict, passed: bool) -> int:
@@ -126,6 +133,173 @@ def jog(args, config) -> int:
     passed = all(entry["max_error_rad"] <= tolerance for entry in reached.values())
     report = {"arm": args.arm, "joint": args.joint, "delta_rad": args.delta, **reached}
     return _finish("JOG", report | {"tolerance_rad": tolerance}, passed)
+
+
+def _tip_displacement_m(config, side: str, start: np.ndarray, goal: np.ndarray) -> np.ndarray:
+    """World-frame motion of the grasp point that the model predicts for a joint move."""
+    import mujoco
+
+    model = mujoco.MjModel.from_xml_path(str(config.model_xml))
+    data = mujoco.MjData(model)
+    address = [model.joint(f"{side}_joint{index + 1}").qposadr[0] for index in range(6)]
+    tips = []
+    for joints in (start, goal):
+        data.qpos[address] = joints
+        mujoco.mj_forward(model, data)
+        tips.append(data.site(f"{side}_grasp_site").xpos.copy())
+    return tips[1] - tips[0]
+
+
+def _stroke_metrics(samples: np.ndarray, speed: float, sign: float, tolerance: float) -> dict:
+    """Tracking numbers of one stroke. ``samples`` rows are (time, target, measured).
+
+    The stroke is a constant-speed ramp followed by a dwell at the goal. ``sign``
+    is the direction of the ramp.
+    """
+    seconds, target, measured = samples.T
+    ramp = target != target[-1]
+    ramp_end = seconds[ramp][-1] if ramp.any() else seconds[0]
+    behind = sign * (target - measured)
+    middle = ramp & (seconds > 0.25 * ramp_end) & (seconds < 0.75 * ramp_end)
+    late = np.abs(target - measured)[~ramp] > tolerance
+    dwell_seconds = seconds[~ramp]
+    return {
+        # At constant speed the arm trails the target by speed x delay.
+        "lag_s": float(np.median(behind[middle]) / speed) if middle.any() else float("nan"),
+        "max_tracking_error_rad": float(np.max(np.abs(behind[ramp]))) if ramp.any() else 0.0,
+        "overshoot_rad": float(max(0.0, np.max(-behind[~ramp]))),
+        "settle_s": float(dwell_seconds[late][-1] - ramp_end) if late.any() else 0.0,
+        "final_error_rad": float(abs(target[-1] - measured[-1])),
+    }
+
+
+def sweep(args, config) -> int:
+    """Swing one joint out and back at several speeds, recording target and measured."""
+    if not args.confirm_motion:
+        raise SystemExit("sweep moves the arm; pass --confirm-motion")
+    if not 0 < abs(args.amplitude) <= MAX_SWEEP_RAD:
+        raise SystemExit(f"--amplitude must be within +-{MAX_SWEEP_RAD} rad and non-zero")
+    speeds = sorted(args.speeds)
+    if speeds[0] <= 0 or speeds[-1] > MAX_SWEEP_SPEED_RAD_S:
+        raise SystemExit(f"--speeds must be within 0..{MAX_SWEEP_SPEED_RAD_S} rad/s")
+    controller = config.controller
+    tolerance, abort_error = controller.final_joint_tolerance_rad, controller.max_tracking_error_rad
+    index, sign = args.joint - 1, float(np.sign(args.amplitude))
+    client = _client(config, args.arm)
+    start, gripper = _observe(client)
+    goal = start.copy()
+    goal[index] += args.amplitude
+    if np.any(goal < config.joint_limits_lower) or np.any(goal > config.joint_limits_upper):
+        raise SystemExit("sweep target is outside the profile's joint limits; use the other sign")
+    report = {
+        "arm": args.arm,
+        "joint": args.joint,
+        "amplitude_rad": args.amplitude,
+        "repeats": args.repeats,
+        "start_rad": start.round(4),
+        "predicted_tip_motion_m": dict(
+            zip("xyz", _tip_displacement_m(config, args.arm, start, goal).round(3), strict=True)
+        ),
+    }
+    print(json.dumps({"about_to_move": report}, default=lambda value: np.asarray(value).tolist()))
+    rows, tiers, stopped = [], {}, None
+    began = time.monotonic()
+    try:
+        for speed in speeds:
+            strokes = []
+            for repeat in range(args.repeats):
+                for direction, origin, target in ((sign, start, goal), (-sign, goal, start)):
+                    ramp_s = abs(args.amplitude) / speed
+                    samples, stroke_began = [], time.monotonic()
+                    while (elapsed := time.monotonic() - stroke_began) < ramp_s + args.dwell:
+                        command = origin + min(1.0, elapsed / ramp_s) * (target - origin)
+                        _command(client, config, command, gripper)
+                        measured, _ = _observe(client)
+                        samples.append((elapsed, command[index], measured[index]))
+                        rows.append(
+                            (time.monotonic() - began, speed, repeat, direction, command[index])
+                            + tuple(measured)
+                        )
+                        if np.max(np.abs(measured - command)) > abort_error:
+                            # Latch the measured position: the arm stops where it is.
+                            _command(client, config, measured, gripper)
+                            raise RuntimeError(
+                                f"tracking error above {abort_error} rad at {speed} rad/s"
+                            )
+                        time.sleep(1.0 / STREAM_HZ)
+                    strokes.append(_stroke_metrics(np.array(samples), speed, direction, tolerance))
+            tiers[f"{speed:g}"] = {
+                key: {
+                    "mean": round(float(np.mean(values)), 4),
+                    "max": round(float(np.max(values)), 4),
+                    "std": round(float(np.std(values)), 4),
+                }
+                for key in strokes[0]
+                for values in [[stroke[key] for stroke in strokes]]
+            }
+            if tiers[f"{speed:g}"]["final_error_rad"]["max"] > tolerance:
+                stopped = (
+                    f"final error above {tolerance} rad at {speed} rad/s; faster tiers skipped"
+                )
+                break
+    except (RuntimeError, KeyboardInterrupt) as error:
+        # No further target is sent: the arm server keeps holding the last one.
+        stopped = str(error) or "interrupted by the operator"
+        time.sleep(1.0)
+        last = np.array(rows[-1][5:]) if rows else start
+        report["drift_after_stop_rad"] = round(float(np.max(np.abs(_observe(client)[0] - last))), 4)
+    finally:
+        client.close()
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    path = args.output / f"{stamp}_{args.arm}_joint{args.joint}.csv"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    header = "time_s,speed_rad_s,repeat,direction,target_rad," + ",".join(
+        f"measured_joint{n}_rad" for n in range(1, 7)
+    )
+    np.savetxt(path, np.array(rows), delimiter=",", header=header, comments="", fmt="%.6f")
+    report |= {"tiers": tiers, "stopped": stopped, "tolerance_rad": tolerance, "csv": str(path)}
+    return _finish("SWEEP", report, stopped is None and len(tiers) == len(speeds))
+
+
+def handguide(args, config) -> int:
+    """Release one arm for hand guiding, then take it back and measure the jump."""
+    if not args.confirm_motion:
+        raise SystemExit("handguide releases the arm; pass --confirm-motion")
+    client = _client(config, args.arm)
+    start, gripper = _observe(client)
+    lower, upper = config.joint_limits_lower, config.joint_limits_upper
+    released = {"pos": np.r_[start, gripper], "kp": [0.0] * 7, "kd": config.controller.kd}
+    try:
+        client.command_joint_state(released).result(timeout=3.0)
+        for remaining in range(int(args.duration), 0, -1):
+            print(f"arm is released; move it by hand ... {remaining} s", flush=True)
+            time.sleep(1.0)
+        compliant = bool(client.get_health().result(timeout=3.0)["compliant"])
+        # Take the arm back at its measured pose, as the CAP runtime does.
+        held, _ = _observe(client)
+        hold = np.clip(held, lower, upper)
+        jump = 0.0
+        for _ in range(int(2.0 * STREAM_HZ)):
+            _command(client, config, hold, gripper)
+            jump = max(jump, float(np.max(np.abs(_observe(client)[0] - held))))
+            time.sleep(1.0 / STREAM_HZ)
+        stiff = not client.get_health().result(timeout=3.0)["compliant"]
+    finally:
+        client.close()
+    moved = float(np.max(np.abs(held - start)))
+    report = {
+        "arm": args.arm,
+        "compliant_while_released": compliant,
+        "stiff_after_retake": stiff,
+        "moved_by_hand_rad": round(moved, 4),
+        "jump_on_retake_rad": round(jump, 4),
+        "tolerance_rad": config.controller.final_joint_tolerance_rad,
+    }
+    # An arm that was not moved by hand cannot show a jump back to an old target.
+    passed = compliant and stiff and moved >= MIN_HANDGUIDE_RAD
+    return _finish(
+        "HANDGUIDE", report, passed and jump <= config.controller.final_joint_tolerance_rad
+    )
 
 
 def gripper(args, config) -> int:
@@ -292,6 +466,19 @@ def main() -> int:
     sub.add_argument("--joint", type=int, choices=range(1, 7), required=True)
     sub.add_argument("--delta", type=float, default=0.05, help="offset in radians")
     sub.add_argument("--speed", type=float, default=0.1, help="joint speed, rad/s")
+    sub.add_argument("--confirm-motion", action="store_true")
+    sub = add("sweep", sweep)
+    sub.add_argument("--arm", choices=SIDES, required=True)
+    sub.add_argument("--joint", type=int, choices=range(1, 7), required=True)
+    sub.add_argument("--amplitude", type=float, default=0.3, help="signed swing in radians")
+    sub.add_argument("--speeds", type=float, nargs="+", default=[0.1, 0.2], help="rad/s")
+    sub.add_argument("--repeats", type=int, default=3)
+    sub.add_argument("--dwell", type=float, default=1.0, help="hold at each end, seconds")
+    sub.add_argument("--output", type=Path, default=Path("bringup-reports/sweeps"))
+    sub.add_argument("--confirm-motion", action="store_true")
+    sub = add("handguide", handguide)
+    sub.add_argument("--arm", choices=SIDES, required=True)
+    sub.add_argument("--duration", type=float, default=15.0, help="released time, seconds")
     sub.add_argument("--confirm-motion", action="store_true")
     sub = add("gripper", gripper)
     sub.add_argument("--arm", choices=SIDES, required=True)

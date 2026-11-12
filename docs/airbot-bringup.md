@@ -85,9 +85,11 @@ pixi run -e ros ros-check --station airbot-example
 pixi run bringup server-check --station airbot-example
 pixi run bringup jog --station airbot-example --arm left --joint 6 --delta 0.1 --confirm-motion
 pixi run bringup gripper --station airbot-example --arm right --confirm-motion
+pixi run bringup sweep --station airbot-example --arm left --joint 2 --amplitude -0.3 --confirm-motion
 ```
 
-Pass: `ROS-CHECK PASS`, `SERVER-CHECK PASS`, `JOG PASS`, `GRIPPER PASS`.
+Pass: `ROS-CHECK PASS`, `SERVER-CHECK PASS`, `JOG PASS`, `GRIPPER PASS`,
+`SWEEP PASS`.
 
 Then stop terminals A, B and C. Confirm that nothing is left:
 
@@ -309,6 +311,131 @@ and both grippers open; the joint move and gripper command return
 `"status": "success"`; **[HUMAN]** the motions were smooth, with no jerk at the
 start or end.
 
+## Stage 8b: motion smoke
+
+Purpose: measure how the arms track at working speed, and check three things
+the earlier stages did not: the direction of each joint, what happens when a
+motion is interrupted, and taking an arm back after hand guiding. Stage 9
+releases an arm for hand guiding, so this stage comes first.
+
+Stop terminal D (`Ctrl+C`) before you start: `bringup` commands the arm servers
+directly and must be their only client. The arms are at Home from stage 8.
+
+### Recorded sweep
+
+`sweep` swings one joint out and back at each speed, several times, and records
+the target and the measured joints at 60 Hz. It refuses a swing above 0.4 rad or
+a speed above 1.0 rad/s. It stops by itself, and holds the arm where it is, when
+the tracking error exceeds `controller.max_tracking_error_rad`.
+
+1. **[HUMAN]** Confirm: workspace clear, emergency stop in hand. The motion is a
+   swing of 0.3 rad (17 degrees) on one joint, repeated.
+2. Sweep joint 6, then joint 3, then joint 2 of the left arm:
+
+   ```bash
+   pixi run bringup sweep --station "$ASPIRE_STATION" --config-root "$ASPIRE_CONFIG_ROOT" \
+     --arm left --joint 6 --confirm-motion
+   pixi run bringup sweep --station "$ASPIRE_STATION" --config-root "$ASPIRE_CONFIG_ROOT" \
+     --arm left --joint 3 --confirm-motion
+   pixi run bringup sweep --station "$ASPIRE_STATION" --config-root "$ASPIRE_CONFIG_ROOT" \
+     --arm left --joint 2 --amplitude -0.3 --confirm-motion
+   ```
+
+   The defaults are `--amplitude 0.3 --speeds 0.1 0.2 --repeats 3`. If a sweep
+   reports that the target is outside the joint limits, use the other sign.
+3. **[HUMAN]** Direction. Before it moves, `sweep` prints
+   `predicted_tip_motion_m`: where the model expects the gripper tip to go on the
+   first stroke, in metres, with `x` away from the arm bases, `y` to the left
+   and `z` up. Confirm that the real tip moved that way on joints 3 and 2. Joint
+   6 only rotates the gripper, so its prediction is near zero. A tip that moves
+   the opposite way means the model and the arm disagree on that joint: stop.
+4. Repeat steps 2 and 3 for the right arm.
+5. Optional, with a new **[HUMAN]** gate, and only after the default speeds
+   passed: add a faster tier, for example `--speeds 0.1 0.2 0.4`, on one joint.
+   `controller.max_joint_velocity_rad_s` is 0.2, so the runtime does not move
+   faster than the default tiers; the extra tier shows how much margin there is.
+
+How to read one speed tier of the report:
+
+| Field | Meaning |
+| --- | --- |
+| `lag_s` | delay of the arm behind the moving target. It includes one sample period of the tool, about 0.017 s; the fake vendor runtime of stage 2 gives 0.018 |
+| `max_tracking_error_rad` | largest distance from the target while it was moving |
+| `overshoot_rad` | how far the joint went past the goal |
+| `settle_s` | time after the target stopped until the error stayed within `tolerance_rad` |
+| `final_error_rad` | error at the end of the hold |
+
+Each field has `mean`, `max` and `std` over the strokes of that tier; `std`
+shows how repeatable the arm is. The full recording is the CSV file named in
+`csv`, under `bringup-reports/sweeps/`. Commit these files with the report: they
+are the data for choosing `max_joint_velocity_rad_s`.
+
+Do not change `controller` speeds or tolerances during this stage. Record the
+numbers; a person decides on changes afterwards.
+
+### Interrupted motion
+
+1. **[HUMAN]** Confirm ready. Start a slow sweep and press `Ctrl+C` while the
+   joint is moving:
+
+   ```bash
+   pixi run bringup sweep --station "$ASPIRE_STATION" --config-root "$ASPIRE_CONFIG_ROOT" \
+     --arm left --joint 6 --speeds 0.1 --repeats 1 --confirm-motion
+   ```
+
+2. The command ends with `SWEEP FAIL`; here that line is expected. Check
+   `"stopped": "interrupted by the operator"` and `drift_after_stop_rad`.
+3. **[HUMAN]** Confirm that the arm stopped at once and holds its pose.
+
+The joint stays where it stopped, not at its start. That is fine: the next
+command starts from the measured pose.
+
+### Taking the arm back after hand guiding
+
+`handguide` switches one arm to gravity compensation for `--duration` seconds
+(default 15), then commands it to hold its measured pose and reports the largest
+motion in the next two seconds as `jump_on_retake_rad`.
+
+1. **[HUMAN]** Hold the left arm by its forearm before the command starts. When
+   the countdown runs, move the arm so that at least one joint turns by more
+   than 0.1 rad (6 degrees). For the last three seconds hold it still, and keep
+   your hand on it until the command ends.
+
+   ```bash
+   pixi run bringup handguide --station "$ASPIRE_STATION" --config-root "$ASPIRE_CONFIG_ROOT" \
+     --arm left --confirm-motion
+   ```
+
+2. Repeat for the right arm.
+
+`HANDGUIDE FAIL` with `moved_by_hand_rad` below 0.1 only means the arm was not
+moved far enough: repeat. `HANDGUIDE FAIL` with a large `jump_on_retake_rad`
+means the arm went back toward an old target when it left gravity compensation:
+stop, and do not run stage 9.
+
+### Optional: vendor speed scale
+
+The vendor `servo_node` has the MoveIt Servo parameter `moveit_servo.scale.joint`.
+Whether it limits joint **position** commands is not known. To find out, read
+the value, lower it, repeat one sweep and compare `lag_s` and
+`max_tracking_error_rad`, then restore the value you read:
+
+```bash
+pixi run -e ros ros2 param get /<arm-serial>/servo_node moveit_servo.scale.joint
+pixi run -e ros ros2 param set /<arm-serial>/servo_node moveit_servo.scale.joint 0.3
+```
+
+**[HUMAN]** gate before the sweep at the lowered scale: if the scale does limit
+position commands, the arm falls behind and `sweep` stops on the tracking error.
+
+Pass:
+
+- `SWEEP PASS` for joints 6, 3 and 2 of both arms at the default speeds.
+- **[HUMAN]** The tip moved as predicted on joints 3 and 2 of both arms.
+- The interrupted sweep reports `drift_after_stop_rad` at most 0.01, and
+  **[HUMAN]** the arm held its pose.
+- `HANDGUIDE PASS` for both arms.
+
 ## Stage 9: camera calibration
 
 Purpose: the fixed camera's pose in the world frame is measured and installed.
@@ -486,7 +613,10 @@ each one is in brackets.
 - Switching to `SERVO_JOINT_POS` on server start does not move the arm [5].
 - Streaming joint targets at 100 Hz into MoveIt Servo tracks within 0.03 rad [6].
 - The nominal mount: arm bases at `y = ±0.30 m`, 0.03 m above the table [7].
-- Zero arm stiffness maps to a usable hand-guiding mode [9].
+- Leaving gravity compensation does not pull the arm back to an old target [8b].
+- Stopping the command stream leaves the arm holding its last target [8b].
+- The arms track 0.2 rad/s targets within `max_tracking_error_rad` [8b].
+- Zero arm stiffness maps to a usable hand-guiding mode [8b, 9].
 - The fixed D405 gives usable depth at its mounting distance [11].
 - The generated cuRobo spheres allow planning from Home and near the table [11].
 - The grasp point is 25 mm behind the fingertips (`--grasp-z`) [12].
