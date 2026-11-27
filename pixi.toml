@@ -58,7 +58,7 @@ ROS_STATIC_PEERS = "127.0.0.1"
 
 [feature.ros.tasks]
 build-msgs = "colcon --log-base ros_ws/log build --base-paths ros_ws/src --build-base ros_ws/build --install-base ros_ws/install --cmake-args -G Ninja"
-# Vendor runtime, one container per arm: pixi run -e ros vendor-up -i can0 -i can1
+# Vendor runtime, one container per UP CAN interface (or -i <can> ...): pixi run -e ros vendor-up
 vendor-up = "scripts/airbot/vendor_up.sh"
 vendor-down = "scripts/airbot/vendor_down.sh"
 # pixi run -e ros arm-server left --station <station>

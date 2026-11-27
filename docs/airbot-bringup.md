@@ -44,7 +44,9 @@ lsusb | grep -i realsense           # expect three devices
 Pass:
 
 - `pixi` and `docker` work without `sudo`.
-- Two CAN interfaces exist. Record their names (`can0`, `can1` below).
+- Two CAN interfaces are UP. Their names (`can0`, `can1`) follow USB
+  enumeration order and can swap after a reboot or replug; nothing below
+  depends on them. Arms are identified by their serial numbers.
 - Three RealSense cameras are listed.
 - A GPU is listed (needed from stage 9).
 
@@ -63,7 +65,7 @@ pixi run test-airbot
 ```
 
 Pass: `build-msgs` reports `2 packages finished`; `test-airbot` reports
-`19 passed` (one test is skipped if `fastapi` is absent; that is also a pass).
+`20 passed` (one test is skipped if `fastapi` is absent; that is also a pass).
 
 ## Stage 2: dry run without arms
 
@@ -106,9 +108,13 @@ Purpose: the real arms are up, and their ROS interface is what the bridge expect
 2. Start the vendor runtime (terminal A). The arms may move to their start pose.
 
    ```bash
-   pixi run -e ros vendor-up -i can0 -i can1
+   pixi run -e ros vendor-up
    ```
 
+   Without `-i` it starts one container on every CAN interface that is UP. It
+   ends with `All arms started` and one line per arm, `<can> -> /<SERIAL>`. On
+   any error (docker, CAN, an arm that does not come up) it stops what it
+   started and exits non-zero.
 3. Read the arm namespaces. Each arm's namespace is its serial number.
 
    ```bash
@@ -162,9 +168,7 @@ Purpose: a profile for this bench exists and matches the hardware.
    ```
 
    Set the two `export` lines in every terminal used from here on.
-4. Edit `stations/<station>/station.yaml`: set `arms.left.can_interface` and
-   `arms.right.can_interface` to the real interface names (information only).
-5. Check the ROS interface against the profile:
+4. Check the ROS interface against the profile:
 
    ```bash
    pixi run -e ros ros-check --station "$ASPIRE_STATION" --config-root "$ASPIRE_CONFIG_ROOT"

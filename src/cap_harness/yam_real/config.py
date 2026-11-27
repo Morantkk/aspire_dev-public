@@ -114,7 +114,8 @@ class YamArmConfig:
     unreachable.
     """
 
-    can_interface: str
+    can_interface: str | None
+    """DaMiao motor bus. None on AIRBOT, where ``airbot.namespaces`` names the arm."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -375,6 +376,9 @@ def load_yam_station_config(
     if calibration.get("schema_version") != 1 or not calibration.get("complete"):
         raise ValueError("calibration artifact must be complete schema_version 1")
 
+    # Which level-2 server drives the arms. DaMiao stations describe their motor
+    # bus; AIRBOT stations describe the vendor runtime that owns it instead.
+    arm_driver = str(data.get("arm_driver", "damiao"))
     raw_arms = data.get("arms")
     if not isinstance(raw_arms, dict) or set(raw_arms) != set(ARM_NAMES):
         raise ValueError("YAM station must define exactly left and right arms")
@@ -384,6 +388,17 @@ def load_yam_station_config(
         names = tuple(str(item) for item in raw.get("joint_names", ()))
         if len(names) != 6 or len(set(names)) != 6:
             raise ValueError(f"arms.{name}.joint_names must contain six unique names")
+        # CAN interface names follow USB enumeration order and change across
+        # reboots; an AIRBOT arm is identified by its serial (airbot.namespaces).
+        if arm_driver == "airbot_ros2":
+            if "can_interface" in raw:
+                raise ValueError(
+                    f"arms.{name}.can_interface is not used with arm_driver airbot_ros2; "
+                    "remove it (arms are identified by airbot.namespaces)"
+                )
+            can_interface = None
+        else:
+            can_interface = str(raw["can_interface"])
         arms[name] = YamArmConfig(
             host=str(raw["host"]),
             port=_port(raw["port"], f"arms.{name}.port"),
@@ -391,7 +406,7 @@ def load_yam_station_config(
             base_transform=_homogeneous(raw["base_transform"], f"arms.{name}.base_transform"),
             home_joints=_readonly_array(raw["home_joints"], f"arms.{name}.home_joints", (6,)),
             ready_joints=_readonly_array(raw["ready_joints"], f"arms.{name}.ready_joints", (6,)),
-            can_interface=str(raw["can_interface"]),
+            can_interface=can_interface,
         )
 
     raw_limits = data["joint_limits"]
@@ -453,9 +468,6 @@ def load_yam_station_config(
         ),
     )
 
-    # Which level-2 server drives the arms. DaMiao stations describe their motor
-    # bus; AIRBOT stations describe the vendor runtime that owns it instead.
-    arm_driver = str(data.get("arm_driver", "damiao"))
     motors: YamMotorConfig | None = None
     airbot: YamAirbotConfig | None = None
     if arm_driver == "airbot_ros2":

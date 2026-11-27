@@ -12,6 +12,7 @@ exist and the arm does what the bridge asked. That only proves out on the bench.
 from __future__ import annotations
 
 from pathlib import Path
+import shutil
 import xml.etree.ElementTree as ET
 
 import mujoco
@@ -62,6 +63,20 @@ def test_profile_selects_the_airbot_bridge(config):
     assert set(config.airbot.namespaces) == set(SIDES)
     assert config.airbot.gripper_open_m == pytest.approx(0.072)
     assert load_yam_station_config("yam-example").airbot is None
+
+
+def test_arms_are_identified_by_serial_not_can_interface(config, tmp_path):
+    # CAN interface names follow USB enumeration order and swap across
+    # reboots, so an AIRBOT profile must not record them.
+    assert all(config.arms[side].can_interface is None for side in SIDES)
+    scratch = tmp_path / "stations"
+    shutil.copytree(config.source_path.parent, scratch / STATION)
+    path = scratch / STATION / "station.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data["arms"]["left"]["can_interface"] = "can0"
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"airbot\.namespaces"):
+        load_yam_station_config(STATION, config_root=scratch)
 
 
 def test_model_follows_the_yam_qpos_layout(model):

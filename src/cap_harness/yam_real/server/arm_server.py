@@ -73,12 +73,13 @@ class FollowerArmServer:
         server.bind("stop", self._stop)
         self._server = server
         server.start(block=False)
-        print(
-            f"[yam-server] {self.robot.side} arm on "
-            f"{self.robot.config.arms[self.robot.side].can_interface} "
-            f"serving :{self.port}",
-            flush=True,
+        airbot = self.robot.config.airbot
+        where = (
+            f"/{airbot.namespaces[self.robot.side]}"
+            if airbot is not None
+            else self.robot.config.arms[self.robot.side].can_interface
         )
+        print(f"[yam-server] {self.robot.side} arm on {where} serving :{self.port}", flush=True)
         try:
             while True:
                 if not server.loop.running:

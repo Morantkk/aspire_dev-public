@@ -22,7 +22,6 @@ airbot:
   gripper_open_m: 0.072
 arms:
   left:
-    can_interface: can0
     host: 127.0.0.1
     port: 11333
     joint_names: [left_joint1, left_joint2, left_joint3, left_joint4, left_joint5, left_joint6]
@@ -34,7 +33,6 @@ arms:
     home_joints: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     ready_joints: [0.0, -1.1, 1.2, -1.571, 1.3, 1.571]
   right:
-    can_interface: can1
     host: 127.0.0.1
     port: 11334
     joint_names: [right_joint1, right_joint2, right_joint3, right_joint4, right_joint5, right_joint6]

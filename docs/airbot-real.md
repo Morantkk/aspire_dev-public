@@ -73,11 +73,16 @@ The vendor runtime owns CAN, the motor gains and gravity compensation. Start it
 first, one container per arm:
 
 ```bash
-pixi run -e ros vendor-up -i can0 -i can1
+pixi run -e ros vendor-up            # every CAN interface that is UP
+pixi run -e ros vendor-up -i can0    # or only the named ones
 ```
 
-Each arm then appears under a ROS 2 namespace equal to its serial number. The
-bridge uses these names inside that namespace:
+Each arm then appears under a ROS 2 namespace equal to its serial number;
+`vendor-up` prints which serial came up on which interface. CAN interface names
+follow USB enumeration order and can swap after a reboot, so the station
+profile does not record them: `airbot.namespaces` maps left and right to arm
+serials, and a profile with `arms.<side>.can_interface` is refused. The bridge
+uses these names inside that namespace:
 
 | Direction | Name | Type |
 | --- | --- | --- |

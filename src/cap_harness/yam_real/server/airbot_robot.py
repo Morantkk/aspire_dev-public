@@ -162,7 +162,7 @@ class AirbotRobot:
         now = self._clock()
         return {
             "side": self.side,
-            "can_interface": self.config.arms[self.side].can_interface,
+            "namespace": self.config.airbot.namespaces[self.side],
             "has_target": accepted_at is not None,
             "buffered_target_age_s": None if accepted_at is None else float(now - accepted_at),
             "state_age_s": None if state is None else float(now - state.received_at),

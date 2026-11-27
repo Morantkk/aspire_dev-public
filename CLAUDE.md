@@ -19,7 +19,7 @@ Use pixi. Do not create other virtual environments and do not `pip install`.
 
 ```bash
 pixi install && pixi install -e ros && pixi run -e ros build-msgs
-pixi run test-airbot            # off-robot tests, expect 19 passed
+pixi run test-airbot            # off-robot tests, expect 20 passed
 ```
 
 `pixi run <task>` is the `default` environment (CAP server, calibration,
