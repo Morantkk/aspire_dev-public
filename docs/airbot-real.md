@@ -151,7 +151,7 @@ uv run --no-project --python 3.12 --with mujoco==3.3.0 --with trimesh --with sci
   scripts/build_airbot_station.py \
   --urdf /path/to/airbot_play_description/urdf/arm-with-g2.urdf \
   --package-root /path/to/airbot_play_description \
-  --arm-y 0.30 --mount-z 0.03 \
+  --arm-y 0.40 --mount-z 0.01 \
   --ready 0 -1.1 1.2 -1.571 1.3 1.571  0 -1.1 1.2 -1.571 1.3 1.571
 ```
 

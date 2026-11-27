@@ -473,8 +473,8 @@ def main() -> None:
     parser.add_argument("--package-root", type=Path, required=True, help="airbot_play_description")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--arm-x", type=float, default=0.0)
-    parser.add_argument("--arm-y", type=float, default=0.30, help="half the arm spacing, metres")
-    parser.add_argument("--mount-z", type=float, default=0.03, help="arm base above the table")
+    parser.add_argument("--arm-y", type=float, default=0.40, help="half the arm spacing, metres")
+    parser.add_argument("--mount-z", type=float, default=0.01, help="arm base above the table")
     parser.add_argument(
         "--grasp-z",
         type=float,
