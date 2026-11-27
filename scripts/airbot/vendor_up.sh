@@ -60,7 +60,7 @@ fi
 # One owner: a second runtime would answer on the same namespaces.
 RUNNING=$(docker ps --format '{{.Names}}' | grep '^airbot_')
 if [ -n "$RUNNING" ]; then
-    fail "the vendor runtime is already running:"$'\n'"${RUNNING}"$'\n'"Stop it first: pixi run -e ros vendor-down"
+    fail "the vendor runtime is already running:"$'\n'"${RUNNING}"$'\n'"Stop it first: pixi run -e ros2 vendor-down"
 fi
 
 if [ ${#CAN_INTERFACES[@]} -eq 0 ]; then
@@ -212,9 +212,9 @@ else
     echo ""
     echo "Management commands:"
     echo "  View containers: docker ps | grep airbot"
-    echo "  Stop all (safe): pixi run -e ros vendor-down"
+    echo "  Stop all (safe): pixi run -e ros2 vendor-down"
     echo ""
-    echo "⚠ Note: Use 'pixi run -e ros vendor-down' for safe shutdown."
+    echo "⚠ Note: Use 'pixi run -e ros2 vendor-down' for safe shutdown."
     echo "   Direct 'docker stop' will not trigger the safety exit procedure."
     echo ""
 fi

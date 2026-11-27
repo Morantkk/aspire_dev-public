@@ -43,6 +43,9 @@ cmake = "*"
 ninja = "*"
 c-compiler = "*"
 cxx-compiler = "*"
+ros2-foxglove-bridge = "*"
+ros2-control-msgs = "*"
+ros2-pal-statistics-msgs = "*"
 
 [feature.ros.pypi-dependencies]
 cap-harness = { path = ".", editable = true }
@@ -58,10 +61,10 @@ ROS_STATIC_PEERS = "127.0.0.1"
 
 [feature.ros.tasks]
 build-msgs = "colcon --log-base ros_ws/log build --base-paths ros_ws/src --build-base ros_ws/build --install-base ros_ws/install --cmake-args -G Ninja"
-# Vendor runtime, one container per UP CAN interface (or -i <can> ...): pixi run -e ros vendor-up
+# Vendor runtime, one container per UP CAN interface (or -i <can> ...): pixi run -e ros2 vendor-up
 vendor-up = "scripts/airbot/vendor_up.sh"
 vendor-down = "scripts/airbot/vendor_down.sh"
-# pixi run -e ros arm-server left --station <station>
+# pixi run -e ros2 arm-server left --station <station>
 arm-server = "scripts/airbot/arm_server.sh -m cap_harness.yam_real.server.launch"
 # Read-only check of the vendor ROS interface for both arms.
 ros-check = "scripts/airbot/arm_server.sh scripts/airbot/ros_check.py"
@@ -70,4 +73,4 @@ fake-vendor = "scripts/airbot/arm_server.sh scripts/airbot/fake_vendor.py"
 
 [environments]
 default = { features = ["system2"], solve-group = "system2" }
-ros = { features = ["ros"], solve-group = "ros" }
+ros2 = { features = ["ros"], solve-group = "ros" }

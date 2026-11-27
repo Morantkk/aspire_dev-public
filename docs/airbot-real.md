@@ -28,15 +28,15 @@ This page is the reference. The test plan is the procedure.
 | Environment | Holds | Used for |
 | --- | --- | --- |
 | `default` | `cap_harness` with the client, agent and calibration dependencies | CAP MCP server, Viser, calibration, bring-up checks, tests |
-| `ros` | ROS 2 Jazzy, the AIRBOT message packages, `portal` | arm servers, vendor runtime launch, ROS checks |
+| `ros2` | ROS 2 Jazzy, the AIRBOT message packages, `portal` | arm servers, vendor runtime launch, ROS checks |
 
 ```bash
 pixi install
-pixi install -e ros
-pixi run -e ros build-msgs
+pixi install -e ros2
+pixi run -e ros2 build-msgs
 ```
 
-`pixi run <task>` uses `default`; `pixi run -e ros <task>` uses `ros`. The GPU
+`pixi run <task>` uses `default`; `pixi run -e ros2 <task>` uses `ros2`. The GPU
 providers (SAM3, cuRobo) keep their own source-built environments, created by
 the existing bootstrap scripts through `pixi run providers-bootstrap`.
 
@@ -73,8 +73,8 @@ The vendor runtime owns CAN, the motor gains and gravity compensation. Start it
 first, one container per arm:
 
 ```bash
-pixi run -e ros vendor-up            # every CAN interface that is UP
-pixi run -e ros vendor-up -i can0    # or only the named ones
+pixi run -e ros2 vendor-up            # every CAN interface that is UP
+pixi run -e ros2 vendor-up -i can0    # or only the named ones
 ```
 
 Each arm then appears under a ROS 2 namespace equal to its serial number;
@@ -98,8 +98,8 @@ message packages are in [`ros_ws/src`](../ros_ws/src). Start one server per arm,
 in separate terminals:
 
 ```bash
-pixi run -e ros arm-server left  --station "$ASPIRE_STATION" --config-root "$ASPIRE_CONFIG_ROOT"
-pixi run -e ros arm-server right --station "$ASPIRE_STATION" --config-root "$ASPIRE_CONFIG_ROOT"
+pixi run -e ros2 arm-server left  --station "$ASPIRE_STATION" --config-root "$ASPIRE_CONFIG_ROOT"
+pixi run -e ros2 arm-server right --station "$ASPIRE_STATION" --config-root "$ASPIRE_CONFIG_ROOT"
 ```
 
 On start a server waits for the arm's joint state, selects joint commands in
@@ -116,9 +116,9 @@ target until a client commands one. Differences from the YAM server:
   commands both fail. A target more than 0.5 rad from the measured joint is
   rejected; level 1 always interpolates, so this only catches caller errors.
 - Stopping a server stops the bridge. The vendor runtime keeps holding the arm;
-  stop that with `pixi run -e ros vendor-down`.
+  stop that with `pixi run -e ros2 vendor-down`.
 
-`pixi run -e ros fake-vendor --station <station>` serves the same ROS interface
+`pixi run -e ros2 fake-vendor --station <station>` serves the same ROS interface
 without arms, so the bridge can be exercised end to end on any machine. Do not
 run it while the real vendor runtime is up: both would answer on one namespace.
 With `--guide-speed 0.05` joint 1 of a released arm drifts, as if a person moved

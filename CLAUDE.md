@@ -18,12 +18,12 @@ hardware.
 Use pixi. Do not create other virtual environments and do not `pip install`.
 
 ```bash
-pixi install && pixi install -e ros && pixi run -e ros build-msgs
+pixi install && pixi install -e ros2 && pixi run -e ros2 build-msgs
 pixi run test-airbot            # off-robot tests, expect 20 passed
 ```
 
 `pixi run <task>` is the `default` environment (CAP server, calibration,
-checks). `pixi run -e ros <task>` is the ROS 2 environment (arm servers, vendor
+checks). `pixi run -e ros2 <task>` is the ROS 2 environment (arm servers, vendor
 runtime). The task table is in docs/airbot-real.md.
 
 ## Rules for work on the real robot

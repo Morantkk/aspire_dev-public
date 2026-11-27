@@ -5,7 +5,7 @@ Publishes nothing and calls no service. For each arm it reports the joint-state
 rate and content, and whether the command topics and services the arm server
 needs are present. Exit status is 0 only when every check passes.
 
-    pixi run -e ros ros-check --station <station>
+    pixi run -e ros2 ros-check --station <station>
 """
 
 from __future__ import annotations

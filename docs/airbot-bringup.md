@@ -19,7 +19,7 @@ Do the stages in order. Do not start a stage before the previous one passed.
 4. **One owner.** Start each service once. Do not start a second arm server,
    vendor runtime or camera owner for the same station.
 5. **Stopping.** `Ctrl+C` in an arm-server terminal stops the bridge; the vendor
-   runtime keeps holding the arm. `pixi run -e ros vendor-down` parks the arms
+   runtime keeps holding the arm. `pixi run -e ros2 vendor-down` parks the arms
    and powers them down. The person at the robot keeps the hardware emergency
    stop within reach during every motion stage.
 6. **Report.** Write results to `bringup-reports/<YYYYMMDD>.md`: for each stage
@@ -59,8 +59,8 @@ Purpose: the software works before any hardware is used.
 
 ```bash
 pixi install
-pixi install -e ros
-pixi run -e ros build-msgs
+pixi install -e ros2
+pixi run -e ros2 build-msgs
 pixi run test-airbot
 ```
 
@@ -75,15 +75,15 @@ The vendor runtime must **not** be running in this stage.
 Terminal A, B, C:
 
 ```bash
-pixi run -e ros fake-vendor --station airbot-example
-pixi run -e ros arm-server left  --station airbot-example
-pixi run -e ros arm-server right --station airbot-example
+pixi run -e ros2 fake-vendor --station airbot-example
+pixi run -e ros2 arm-server left  --station airbot-example
+pixi run -e ros2 arm-server right --station airbot-example
 ```
 
 Terminal D:
 
 ```bash
-pixi run -e ros ros-check --station airbot-example
+pixi run -e ros2 ros-check --station airbot-example
 pixi run bringup server-check --station airbot-example
 pixi run bringup jog --station airbot-example --arm left --joint 6 --delta 0.1 --confirm-motion
 pixi run bringup gripper --station airbot-example --arm right --confirm-motion
@@ -108,7 +108,7 @@ Purpose: the real arms are up, and their ROS interface is what the bridge expect
 2. Start the vendor runtime (terminal A). The arms may move to their start pose.
 
    ```bash
-   pixi run -e ros vendor-up
+   pixi run -e ros2 vendor-up
    ```
 
    Without `-i` it starts one container on every CAN interface that is UP. It
@@ -118,15 +118,15 @@ Purpose: the real arms are up, and their ROS interface is what the bridge expect
 3. Read the arm namespaces. Each arm's namespace is its serial number.
 
    ```bash
-   pixi run -e ros ros2 node list
-   pixi run -e ros ros2 topic list | grep -E "joint_states|joint_pos_cmds|gripper_control"
-   pixi run -e ros ros2 service list | grep -E "set_control_mode|switch_command_type"
+   pixi run -e ros2 ros2 node list
+   pixi run -e ros2 ros2 topic list | grep -E "joint_states|joint_pos_cmds|gripper_control"
+   pixi run -e ros2 ros2 service list | grep -E "set_control_mode|switch_command_type"
    ```
 
 4. Read one state message per arm and record it in the report:
 
    ```bash
-   pixi run -e ros ros2 topic echo --once /<NAMESPACE>/joint_states
+   pixi run -e ros2 ros2 topic echo --once /<NAMESPACE>/joint_states
    ```
 
 Pass:
@@ -171,7 +171,7 @@ Purpose: a profile for this bench exists and matches the hardware.
 4. Check the ROS interface against the profile:
 
    ```bash
-   pixi run -e ros ros-check --station "$ASPIRE_STATION" --config-root "$ASPIRE_CONFIG_ROOT"
+   pixi run -e ros2 ros-check --station "$ASPIRE_STATION" --config-root "$ASPIRE_CONFIG_ROOT"
    ```
 
 Pass: `INIT-STATION PASS` and `ROS-CHECK PASS`. In the `ros-check` output,
@@ -189,8 +189,8 @@ Purpose: both arm servers run against the real arms. No motion is commanded.
 Terminals B and C:
 
 ```bash
-pixi run -e ros arm-server left  --station "$ASPIRE_STATION" --config-root "$ASPIRE_CONFIG_ROOT"
-pixi run -e ros arm-server right --station "$ASPIRE_STATION" --config-root "$ASPIRE_CONFIG_ROOT"
+pixi run -e ros2 arm-server left  --station "$ASPIRE_STATION" --config-root "$ASPIRE_CONFIG_ROOT"
+pixi run -e ros2 arm-server right --station "$ASPIRE_STATION" --config-root "$ASPIRE_CONFIG_ROOT"
 ```
 
 Each server switches its arm to joint-position servo mode on start. The arm must
@@ -425,8 +425,8 @@ the value, lower it, repeat one sweep and compare `lag_s` and
 `max_tracking_error_rad`, then restore the value you read:
 
 ```bash
-pixi run -e ros ros2 param get /<arm-serial>/servo_node moveit_servo.scale.joint
-pixi run -e ros ros2 param set /<arm-serial>/servo_node moveit_servo.scale.joint 0.3
+pixi run -e ros2 ros2 param get /<arm-serial>/servo_node moveit_servo.scale.joint
+pixi run -e ros2 ros2 param set /<arm-serial>/servo_node moveit_servo.scale.joint 0.3
 ```
 
 **[HUMAN]** gate before the sweep at the lowered scale: if the scale does limit
@@ -601,7 +601,7 @@ expect to adapt grasp widths and approach poses to the G2 gripper.
 
 ```bash
 # Ctrl+C: system2, providers-up, both arm servers
-pixi run -e ros vendor-down
+pixi run -e ros2 vendor-down
 ```
 
 **[HUMAN]** Support the arms if the vendor runtime does not park them before it

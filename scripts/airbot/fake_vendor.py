@@ -7,7 +7,7 @@ FSM and MoveIt Servo services. Joints follow commands at a bounded speed; in
 gravity compensation they stay where they are. It models the interface, not the
 arm's dynamics.
 
-    pixi run -e ros fake-vendor --station airbot-example
+    pixi run -e ros2 fake-vendor --station airbot-example
 """
 
 from __future__ import annotations
