@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from pathlib import Path
+import time
 from typing import Any
 
 import numpy as np
@@ -70,6 +71,11 @@ HOMING_JOINT_SPEED_RAD_S = 0.35
 MINIMUM_HOMING_S = 1.5
 MAXIMUM_HOMING_S = 8.0
 HOME_DIAGNOSTIC_TOLERANCE_RAD = 0.03
+#: Longest wait after the homing window for the arms to arrive. The arm trails
+#: the command (an AIRBOT servo by about 0.4 s), so the end of the window is not
+#: the end of the motion; judging there reports a lag as a miss.
+HOME_SETTLE_TIMEOUT_S = 2.0
+HOME_SETTLE_POLL_S = 0.05
 
 
 class YamRealAdapter:
@@ -771,6 +777,20 @@ class YamRealAdapter:
         seconds = worst / HOMING_JOINT_SPEED_RAD_S
         return float(min(MAXIMUM_HOMING_S, max(MINIMUM_HOMING_S, seconds)))
 
+    def _home_residuals(self, state: Any) -> dict[str, float]:
+        """Largest joint distance from the profile's home pose, per arm."""
+        return {
+            side: float(
+                np.max(
+                    np.abs(
+                        np.asarray(state.joint_positions[side], dtype=np.float64)
+                        - self._env.config.arms[side].home_joints
+                    )
+                )
+            )
+            for side in ARMS
+        }
+
     def go_home(self, *, arm: str = "both", duration: float | None = None) -> ExecutionResult:
         """Home through the plant's own primitive rather than a settling loop.
 
@@ -804,18 +824,17 @@ class YamRealAdapter:
             self._record(denied)
             return denied
         self._command_rpc_count += 1
+        began = time.monotonic()
+        if result.get("success", True):
+            while (
+                max(self._home_residuals(codec.robot_state(self._env)).values())
+                > HOME_DIAGNOSTIC_TOLERANCE_RAD
+                and time.monotonic() - began < HOME_SETTLE_TIMEOUT_S
+            ):
+                time.sleep(HOME_SETTLE_POLL_S)
+        settle_wait_s = time.monotonic() - began
         observation = self.get_observation()
-        residuals = {
-            side: float(
-                np.max(
-                    np.abs(
-                        observation.robot_state.joint_positions[side]
-                        - self._env.config.arms[side].home_joints
-                    )
-                )
-            )
-            for side in ARMS
-        }
+        residuals = self._home_residuals(observation.robot_state)
         execution = ExecutionResult(
             ok=bool(result.get("success", True)),
             error=self._plant_refusal(result, "go_home"),
@@ -825,6 +844,7 @@ class YamRealAdapter:
                 "source": str(result.get("source", "cap_home")),
                 "joint_residual_rad": residuals,
                 "home_tolerance_rad": HOME_DIAGNOSTIC_TOLERANCE_RAD,
+                "settle_wait_s": round(settle_wait_s, 3),
                 "home_verified": max(residuals.values()) <= HOME_DIAGNOSTIC_TOLERANCE_RAD,
                 "grippers_open": {
                     side: float(observation.robot_state.gripper_positions[side]) >= 0.95

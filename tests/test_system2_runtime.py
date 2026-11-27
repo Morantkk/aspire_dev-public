@@ -118,6 +118,48 @@ def test_home_shortcut_opens_grippers_and_homes_once_on_control_worker(rig):
     assert any(block.type == "image" for block in result.content)
 
 
+def _lagging_home(rig, monkeypatch, *, lag: float, arrive_after_s: float | None):
+    """Make Home end with the arm `lag` rad short, arriving later or never."""
+    execute = rig.env.execute_action_batch
+
+    def lagging(batch, **kwargs):
+        result = execute(batch, **kwargs)
+        home = {side: rig.env.config.arms[side].home_joints for side in ("left", "right")}
+        rig.env._plant.set_joint_positions(home["left"] + lag, home["right"])
+        if arrive_after_s is not None:
+            threading.Timer(
+                arrive_after_s, rig.env._plant.set_joint_positions, (home["left"], home["right"])
+            ).start()
+        return result
+
+    monkeypatch.setattr(rig.env, "execute_action_batch", lagging)
+
+
+def test_home_waits_for_a_lagging_arm_before_judging(rig, monkeypatch):
+    # The AIRBOT servo trails the command by ~0.4 s: at the end of the homing
+    # window the arm is still short of home, then arrives.
+    _lagging_home(rig, monkeypatch, lag=0.04, arrive_after_s=0.3)
+
+    result = rig.bridge.call("cap_program_go_home", {})
+
+    diagnostics = result.structuredContent["job"]["result"]["result"]["diagnostics"]
+    assert diagnostics["home_verified"] is True
+    assert diagnostics["joint_residual_rad"]["left"] <= diagnostics["home_tolerance_rad"]
+    assert 0.25 <= diagnostics["settle_wait_s"] < 1.0
+
+
+def test_home_still_reports_an_arm_that_never_arrives(rig, monkeypatch):
+    monkeypatch.setattr("cap_harness.yam_real.adapter.HOME_SETTLE_TIMEOUT_S", 0.2)
+    _lagging_home(rig, monkeypatch, lag=0.04, arrive_after_s=None)
+
+    result = rig.bridge.call("cap_program_go_home", {})
+
+    diagnostics = result.structuredContent["job"]["result"]["result"]["diagnostics"]
+    assert diagnostics["home_verified"] is False
+    assert diagnostics["joint_residual_rad"]["left"] == pytest.approx(0.04, abs=1e-6)
+    assert diagnostics["settle_wait_s"] >= 0.2
+
+
 def test_home_shortcut_obeys_server_motion_interlock(rig):
     rig.adapter._adapter._allow_physical_motion = False
 
