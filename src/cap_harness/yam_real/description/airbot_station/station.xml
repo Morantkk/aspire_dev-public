@@ -29,7 +29,7 @@
     <body name="play_table">
       <geom type="box" contype="0" conaffinity="0" group="2" density="0" rgba="1 1 1 1" size="0.35 0.6 0.005" pos="0.45 0 -0.005" />
     </body>
-    <body name="left_arm" pos="0 0.4 0.01" quat="1 0 0 0" childclass="airbot">
+    <body name="left_arm" pos="0 0.4 -0.00825653596" quat="1 0 0 0" childclass="airbot">
       <inertial pos="-0.018345 -0.002558 0.03724" mass="0.673" fullinertia="0.0012138 0.0016487 0.0012655 -3.271e-05 -0.00023366 -2.757e-05" />
       <geom class="visual" mesh="arm_base" />
       <body name="left_link_1" pos="0 0 0.1127" quat="1 0 0 0">
@@ -83,7 +83,7 @@
         </body>
       </body>
     </body>
-    <body name="right_arm" pos="0 -0.4 0.01" quat="1 0 0 0" childclass="airbot">
+    <body name="right_arm" pos="-0.029787622 -0.388049688 -0.00607025546" quat="0.999945484 -0.00506297052 0.00235771677 -0.00882254175" childclass="airbot">
       <inertial pos="-0.018345 -0.002558 0.03724" mass="0.673" fullinertia="0.0012138 0.0016487 0.0012655 -3.271e-05 -0.00023366 -2.757e-05" />
       <geom class="visual" mesh="arm_base" />
       <body name="right_link_1" pos="0 0 0.1127" quat="1 0 0 0">

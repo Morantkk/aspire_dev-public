@@ -167,9 +167,14 @@ Conventions of the generated model:
 - Joint 5 has ±101° of travel, so a straight-down grasp is only reachable in
   part of the workspace. Expect IK refusals near the arm base and at height.
 
-After measuring the bench, regenerate with the measured `--arm-y`, `--mount-z`
-and `--arm-x`, and put the same values in the profile's `base_transform`.
-`tests/test_airbot_station.py` fails when the packaged profile and model disagree.
+The generator places the arms symmetrically (`--arm-y`, `--mount-z`, `--arm-x`).
+The packaged model no longer is: its arm bases are the ones measured on the
+bench by the tabletop board calibration (`pixi run bringup apply-tabletop`,
+see the [test plan](airbot-bringup.md)), which sets world to the left arm's
+frame with `z = 0` on the table and the right arm where the board put it,
+about 0.79 m away and turned by 1.2 degrees. After regenerating, run
+`apply-tabletop` again. `tests/test_airbot_station.py` fails when the packaged
+profile and model disagree.
 
 ## Station profile
 
@@ -185,4 +190,8 @@ new immutable bundle. Both keep the profile's SHA-256 digests consistent; see th
 - the unit of `gripper_mapping_controller` (assumed metres, 0 to 0.072);
 - the nominal mount geometry and the grasp-point offset `--grasp-z`;
 - the cuRobo planning spheres, which are generated rather than hand-tuned;
-- depth quality of a D405 as the fixed camera at your mounting distance.
+- depth accuracy of a D405 as the fixed camera. Its working range is 7 to
+  50 cm. Measured once on the bench (2026-11-29) at 0.76 m: the board surface
+  read about 9 mm too close to the camera (world `z` 16.8 mm for a surface at
+  8 mm), with 80 % of the pixels between 4 and 26 mm. Expect localized heights
+  to be off by about 1 cm until this is corrected or the camera is moved closer.

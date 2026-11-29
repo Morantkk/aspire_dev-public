@@ -96,8 +96,10 @@ def test_profile_agrees_with_the_model(config, model):
     for side in SIDES:
         arm = config.arms[side]
         body = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, f"{side}_arm")
-        np.testing.assert_allclose(model.body_pos[body], arm.base_transform[:3, 3])
-        np.testing.assert_allclose(arm.base_transform[:3, :3], np.eye(3))
+        np.testing.assert_allclose(model.body_pos[body], arm.base_transform[:3, 3], atol=1e-8)
+        rotation = np.zeros(9)
+        mujoco.mju_quat2Mat(rotation, model.body_quat[body])
+        np.testing.assert_allclose(rotation.reshape(3, 3), arm.base_transform[:3, :3], atol=1e-8)
         for index, name in enumerate(arm.joint_names):
             joint = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, name)
             np.testing.assert_allclose(
