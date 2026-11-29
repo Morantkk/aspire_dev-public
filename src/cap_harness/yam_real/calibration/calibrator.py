@@ -83,7 +83,9 @@ def calibrate(args) -> dict:
 
     from .camera import RealSenseCamera, resolve_serial
 
-    board = Board(args.squares_x, args.squares_y, args.square_length, args.marker_length)
+    board = Board(
+        args.squares_x, args.squares_y, args.square_length, args.marker_length, args.dictionary
+    )
     detector = Detector(board)
     model_path = args.model.resolve()
     model = mujoco.MjModel.from_xml_path(str(model_path))

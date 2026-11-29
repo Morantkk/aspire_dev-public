@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from itertools import product
 import os
 import re
 
@@ -74,12 +75,17 @@ class RealSenseCamera:
     def open(self) -> None:
         rs = self._rs
         last_err = None
-        for w, h, fps in self._candidate_profiles():
+        # Depth is streamed although only colour is read: on a D405 colour comes
+        # from the stereo imager, whose auto-exposure only runs with depth on.
+        # Colour alone stays at a long fixed exposure and saturates a bright table.
+        for (w, h, fps), depth in product(self._candidate_profiles(), (True, False)):
             pipeline = rs.pipeline()
             cfg = rs.config()
             if self.serial:
                 cfg.enable_device(self.serial)
             cfg.enable_stream(rs.stream.color, w, h, rs.format.bgr8, fps)
+            if depth:
+                cfg.enable_stream(rs.stream.depth, w, h, rs.format.z16, fps)
             try:
                 profile = pipeline.start(cfg)
             except Exception as e:
@@ -105,7 +111,10 @@ class RealSenseCamera:
             self._pipeline = pipeline
             if self.serial is None:
                 self.serial = profile.get_device().get_info(rs.camera_info.serial_number)
-            print(f"  RealSense {self.serial}: {w}x{h} @ {fps}fps")
+            print(
+                f"  RealSense {self.serial}: {w}x{h} @ {fps}fps"
+                + ("" if depth else ", colour only")
+            )
             return
         raise RuntimeError(f"RealSense open failed. Last error: {last_err}")
 

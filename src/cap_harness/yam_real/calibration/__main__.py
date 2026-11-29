@@ -16,6 +16,9 @@ def _board_options(parser):
     parser.add_argument(
         "--marker-length", type=float, default=0.03, help="Measured marker side in metres"
     )
+    parser.add_argument(
+        "--dictionary", default="DICT_4X4_50", help="OpenCV ArUco dictionary, e.g. DICT_5X5_1000"
+    )
 
 
 def main(argv=None) -> int:
@@ -59,7 +62,9 @@ def main(argv=None) -> int:
     if args.command == "board":
         from .core import Board
 
-        spec = Board(args.squares_x, args.squares_y, args.square_length, args.marker_length)
+        spec = Board(
+            args.squares_x, args.squares_y, args.square_length, args.marker_length, args.dictionary
+        )
         spec.write_png(args.output, dpi=args.dpi)
         print(
             f"Print at actual size: pattern {args.squares_x * args.square_length * 1000:g} x "
