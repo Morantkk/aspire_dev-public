@@ -397,6 +397,54 @@ def install_calibration(args, config) -> int:
     return _finish("INSTALL-CALIBRATION", report, loaded.calibration.bundle_id == bundle_id)
 
 
+def apply_tabletop(args, config) -> int:
+    """Move the arm bases in the model and profile to a tabletop calibration, then re-solve."""
+    from cap_harness.yam_real.calibration import tabletop
+
+    dataset = json.loads((args.tabletop / "samples.json").read_text(encoding="utf-8"))
+    if Path(dataset["model_xml"]) != config.model_xml:
+        raise SystemExit(f"the capture used {dataset['model_xml']}, not this station's model")
+    if not 0 < args.board_thickness < 0.05:
+        raise SystemExit("--board-thickness is in metres")
+    # From the model as it is now, so a second run changes nothing.
+    bases = tabletop.table_frame_bases(tabletop.refresh_kinematics(dataset), args.board_thickness)
+    files = tabletop.write_arm_bases(config.model_xml.parent, bases)
+    station_path = station_config_path(config.station, config_root=args.config_root)
+    text = station_path.read_text(encoding="utf-8")
+    for side in SIDES:
+        rows = "".join(
+            f"    - [{', '.join(repr(round(float(v), 10) + 0.0) for v in row)}]\n"
+            for row in bases[side]
+        )
+        text, count = re.subn(
+            rf"(?m)^(  {side}:\n(?:    .*\n)*?    base_transform:\n)(?:    - \[.*\]\n){{4}}",
+            lambda match, rows=rows: match.group(1) + rows,
+            text,
+        )
+        if count != 1:
+            raise SystemExit(f"station.yaml must contain one arms.{side}.base_transform")
+    station_path.write_text(text, encoding="utf-8")
+    load_yam_station_config(config.station, config_root=args.config_root)
+    args.output_dir.mkdir(parents=True, exist_ok=False)
+    solution = tabletop.write_solution(tabletop.refresh_kinematics(dataset), args.output_dir)
+    shift = float(np.linalg.norm(solution["right_base_shift_mm"]))
+    report = {
+        "station_yaml": str(station_path),
+        "model_files": [str(path) for path in files],
+        "base_position_m": {side: bases[side][:3, 3].round(4) for side in SIDES},
+        "arm_base_distance_m": round(solution["arm_base_distance_m"], 4),
+        "after": {
+            "right_base_shift_mm": round(shift, 3),
+            "right_base_rotation_deg": round(solution["right_base_rotation_deg"], 4),
+            "board_height_m": round(solution["board_height_m"], 5),
+            "board_tilt_deg": round(solution["board_tilt_deg"], 3),
+        },
+        "fixed_camera_calibration": str(args.output_dir / "calibration.json"),
+    }
+    passed = shift < 1.0 and abs(solution["board_height_m"] - args.board_thickness) < 0.001
+    return _finish("APPLY-TABLETOP", report, passed)
+
+
 def init_station(args, _config) -> int:
     """Create a station profile from ``airbot-example`` with this bench's identifiers.
 
@@ -486,6 +534,10 @@ def main() -> int:
     sub = add("install-calibration", install_calibration)
     sub.add_argument("--calibration", type=Path, required=True, help="solved calibration.json")
     sub.add_argument("--bundle-id", default=None)
+    sub = add("apply-tabletop", apply_tabletop)
+    sub.add_argument("--tabletop", type=Path, required=True, help="tabletop output directory")
+    sub.add_argument("--board-thickness", type=float, required=True, help="metres")
+    sub.add_argument("--output-dir", type=Path, required=True, help="new directory, re-solved")
     sub = add("init-station", init_station)
     sub.add_argument("--left-namespace", required=True, help="left arm serial number")
     sub.add_argument("--right-namespace", required=True, help="right arm serial number")

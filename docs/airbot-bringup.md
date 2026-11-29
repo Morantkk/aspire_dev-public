@@ -495,6 +495,64 @@ not become hand-guidable, stop; the gravity-compensation mapping needs work.
 
 Remove the board from the gripper afterwards.
 
+### Alternative: board on the table
+
+A board that is too large or heavy to fix to the gripper can rest on the table
+instead; no position is measured by hand. This also measures where the right
+arm base is relative to the left, and both wrist cameras. The method and its
+options are in the
+[calibration workflow](../src/cap_harness/yam_real/calibration/README.md); a
+command sheet for this bench is in
+[airbot-platform-calibrate.md](airbot-platform-calibrate.md).
+
+1. Stop the System 2 server. Keep the vendor runtime and both arm servers
+   running. The arms must be near Home; the pose they power on in is.
+2. **[HUMAN]** Lay the board face up, flat, its centre about 0.40 m in front of
+   the line between the arm bases and midway between them, long side left to
+   right. It must not move until the command ends. Clear everything else from
+   the table between the arms. Each arm swings over the board and takes 21
+   poses at 0.2 rad/s, looking at the board from its own side.
+3. Run, with the board's own dimensions. The first time on a bench use `--step`
+   (Enter before every move). Without it the command runs through, the left
+   arm and then the right; `--together` moves both arms at once.
+
+   ```bash
+   pixi run calibrate tabletop --station "$ASPIRE_STATION" --config-root "$ASPIRE_CONFIG_ROOT" \
+     --squares-x 9 --squares-y 7 --square-length 0.045 --marker-length 0.033 \
+     --dictionary DICT_5X5_1000 \
+     --output-dir outputs/calibration/tabletop --confirm-motion --step
+   ```
+
+   The command first checks the whole trajectory in the station model and
+   refuses to move if it is not clear. **[HUMAN]** With `--together` the arms
+   come within about 16 cm of each other over the board; watch the first run.
+
+4. Read `tabletop.json`: `right_base_shift_mm` is how far the right arm base
+   is from where the model has it, and `board_height_m` minus the board's
+   thickness is how far the table is from the model's z = 0. Move the model
+   to the measurement (the board's thickness in metres), then install the
+   fixed camera from the re-solved result:
+
+   ```bash
+   pixi run bringup apply-tabletop --station "$ASPIRE_STATION" --config-root "$ASPIRE_CONFIG_ROOT" \
+     --tabletop outputs/calibration/tabletop --board-thickness 0.008 \
+     --output-dir outputs/calibration/tabletop-applied
+   pixi run bringup install-calibration --station "$ASPIRE_STATION" --config-root "$ASPIRE_CONFIG_ROOT" \
+     --calibration outputs/calibration/tabletop-applied/calibration.json
+   ```
+
+   `apply-tabletop` writes both arm bases into the station model (MuJoCo XML
+   and both URDFs) and the profile's `base_transform`, then re-solves the saved
+   capture against the changed model. The packaged `airbot-example` profile
+   shares that model: run `apply-tabletop --station airbot-example` (no
+   `--config-root`) as well, or `test-airbot` fails.
+
+Pass: both wrist solves report at most 10 mm and 3 degrees; `APPLY-TABLETOP
+PASS` (after it, the right base shift is under 1 mm and the board is at its
+thickness); `INSTALL-CALIBRATION PASS`; `pixi run test-airbot` passes. Record
+`arm_base_distance_m` and `board_tilt_deg` (a tilt above about 1 degree is the
+left arm's mount or its sag under gravity; it is not corrected).
+
 ## Stage 10: providers
 
 Purpose: SAM3 (segmentation) and cuRobo (collision-aware planning) run on the GPU.
@@ -621,6 +679,7 @@ each one is in brackets.
 - Stopping the command stream leaves the arm holding its last target [8b].
 - The arms track 0.2 rad/s targets within `max_tracking_error_rad` [8b].
 - Zero arm stiffness maps to a usable hand-guiding mode [8b, 9].
-- The fixed D405 gives usable depth at its mounting distance [11].
+- The fixed D405 gives usable depth at its mounting distance [11]. Measured at
+  0.76 m: about 9 mm too close, noisy; see "Not yet validated" in the reference.
 - The generated cuRobo spheres allow planning from Home and near the table [11].
 - The grasp point is 25 mm behind the fingertips (`--grasp-z`) [12].

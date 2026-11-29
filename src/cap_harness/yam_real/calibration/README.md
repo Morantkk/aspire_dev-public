@@ -78,6 +78,60 @@ can select an existing XML body. Defaults are `top_camera_d405` for `top`,
 `left_camera_d405`/`right_camera_d405` for wrist cameras, and `<camera-name>_camera`
 for other fixed cameras.
 
+## Board on the table (no hand measurement)
+
+`tabletop` calibrates a bimanual AIRBOT station from one board that rests on
+the table and does not move. Each arm carries its wrist camera through a fixed
+trajectory of 21 joint poses, every one looking at the same point on the table
+from another direction, spin and distance; the fixed camera looks once. Keep
+both arm servers running and stop every other arm and camera client. The arms
+start near Home (the power-on pose is near enough) and end at Home.
+
+```bash
+python -m cap_harness.yam_real.calibration tabletop \
+  --station STATION --config-root CONFIG_ROOT \
+  --squares-x 9 --squares-y 7 --square-length 0.045 --marker-length 0.033 \
+  --dictionary DICT_5X5_1000 \
+  --output-dir outputs/calibration/tabletop --confirm-motion
+```
+
+| Option | Motion |
+| --- | --- |
+| (none) | runs through without stopping, the left arm and then the right |
+| `--together` | both arms move at once; about half the time |
+| `--step` | waits for Enter before every move; combines with `--together` |
+
+Put the board's centre where the trajectory looks: `AIM_POINT_M` in
+[`airbot_tabletop_poses.py`](airbot_tabletop_poses.py), 0.40 m in front of the
+line between the arm bases and midway between them, long side left to right.
+The poses were chosen to keep the board in view when it is up to 6 cm off and
+turned by up to 15 degrees.
+
+Before the first move the whole trajectory is checked in the station model:
+joint limits, 5 cm above the table, 12 cm between the arms (for `--together`,
+every position of one arm on a leg against every position of the other), with
+the wrist cameras included. A trajectory that is not clear is refused and
+nothing moves. Nothing outside the model is avoided. A wrist camera that does
+not see the board at the first pose sends the arms back Home and stops.
+`samples.json` is written after every pose, so an interrupted run keeps what
+it captured.
+
+The trajectory is generated, not hand-written:
+[`scripts/airbot/design_tabletop_poses.py`](../../../../scripts/airbot/design_tabletop_poses.py)
+solves each view with the station model and a measured wrist camera mount,
+keeps the views both arms can take, picks 21 for rotation diversity and orders
+them for short moves. Run it again after a change to the camera bracket, the
+arm spacing or the aim point.
+
+The left arm defines world. The output directory gets `samples.json`,
+`tabletop.json` (wrist camera to link 6 for both arms, the board pose, the
+right arm base as measured against the model, the fixed camera) and a
+fixed-camera `calibration.json` in the same format as `calibrate`. Check in
+`tabletop.json`: `board_height_m` should be the board's thickness and
+`board_tilt_deg` near zero, otherwise the left arm's mount or kinematics in
+the model are off; `right_base_shift_mm` is how far the right base is from
+where the model has it.
+
 ## Results
 
 Each output directory contains `samples.json`, captured PNGs, `calibration.json`,

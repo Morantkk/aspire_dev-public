@@ -55,6 +55,26 @@ def main(argv=None) -> int:
     capture.add_argument("--speed", type=float, default=0.2, help="Joint speed limit, rad/s")
     capture.add_argument("--output-dir", type=Path, required=True, help="New output directory")
     capture.add_argument("--confirm-motion", action="store_true")
+    tabletop = commands.add_parser(
+        "tabletop",
+        help="Board resting on the table: both wrist cameras, the right arm base and the "
+        "fixed camera, with no hand measurement",
+    )
+    _board_options(tabletop)
+    tabletop.add_argument("--station", required=True)
+    tabletop.add_argument("--config-root", type=Path)
+    tabletop.add_argument(
+        "--together", action="store_true", help="Move both arms at once instead of in turn"
+    )
+    tabletop.add_argument("--speed", type=float, default=0.2, help="Joint speed limit, rad/s")
+    tabletop.add_argument(
+        "--step",
+        action="store_true",
+        help="Wait for Enter before every move (default: run through)",
+    )
+    tabletop.add_argument("--output-dir", type=Path, required=True, help="New output directory")
+    tabletop.add_argument("--confirm-motion", action="store_true")
+    tabletop.set_defaults(settle_s=1.0, window_s=0.5)
     solve = commands.add_parser("solve", help="Re-solve saved observations without hardware")
     solve.add_argument("samples", type=Path)
     solve.add_argument("--output-dir", type=Path, required=True)
@@ -70,6 +90,25 @@ def main(argv=None) -> int:
             f"Print at actual size: pattern {args.squares_x * args.square_length * 1000:g} x "
             f"{args.squares_y * args.square_length * 1000:g} mm, plus white margin. Measure a square."
         )
+    elif args.command == "tabletop" or (
+        args.command == "solve" and json.loads(args.samples.read_text()).get("mode") == "tabletop"
+    ):
+        from .tabletop import calibrate_tabletop, refresh_kinematics, write_solution
+
+        if args.command == "tabletop":
+            result = calibrate_tabletop(args)
+        else:
+            # The station model is an input: re-solve against it as it is now.
+            dataset = refresh_kinematics(json.loads(args.samples.read_text()))
+            args.output_dir.mkdir(parents=True, exist_ok=True)
+            result = write_solution(dataset, args.output_dir)
+        print(json.dumps({k: v for k, v in result.items() if k != "wrist_cameras"}, indent=2))
+        for side, wrist in result["wrist_cameras"].items():
+            print(
+                f"wrist_{side}: {wrist['method']}, {wrist['translation_rms_mm']:.2f} mm, "
+                f"{wrist['rotation_rms_deg']:.3f} deg, {wrist['sample_count']} samples"
+            )
+        print(f"tabletop.json and calibration.json (fixed camera): {args.output_dir}")
     else:
         from .calibrator import MODEL, calibrate, solve_dataset
 
