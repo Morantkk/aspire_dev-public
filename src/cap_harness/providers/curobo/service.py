@@ -33,6 +33,11 @@ _IK_SOLVERS: dict[str, Any] = {}
 _SEGMENTATION_KINEMATICS: dict[str, Any] = {}
 _SEGMENTATION_TOLERANCE_M = 0.02
 _LOGGER = logging.getLogger(__name__)
+#: Opt-in failure dump: when set, a scene-collision rejection saves the scene
+#: points and both endpoints' collision spheres there and logs the overlapping
+#: spheres. Off by default; diagnostics only, never changes a plan's outcome.
+_DEBUG_DIR_ENV = "CAP_HARNESS_CUROBO_DEBUG_DIR"
+_LAST_SCENE_POINTS: dict[str, np.ndarray] = {}
 
 
 def _collision_disabled(model: str) -> bool:
@@ -45,6 +50,115 @@ def _collision_disabled(model: str) -> bool:
     """
     override = os.environ.get("CAP_HARNESS_CUROBO_DISABLE_COLLISION")
     return override is not None and override != "0"
+
+
+#: Replace the camera scene with a table plane (value: table top z in metres, in
+#: the planning base frame). Self-collision and joint limits stay on; what the
+#: camera sees (cables, cloth folds, objects on the table) is NOT avoided. Real
+#: YAM/AIRBOT only. Read per request, like the switch above.
+_TABLE_ONLY_ENV = "CAP_HARNESS_CUROBO_TABLE_ONLY_Z"
+#: Table slab thickness and extent around the arm bases.
+_TABLE_THICKNESS_M = 0.10
+_TABLE_EXTENT_M = (-0.60, 1.20, -1.20, 1.20)  # x_min, x_max, y_min, y_max
+#: Extra clearance of the cut-outs around each arm's base and link 1.
+_TABLE_HOLE_MARGIN_M = 0.01
+
+
+def _table_only_z(model: str) -> float | None:
+    """Table top z when the table-only scene is requested for this model, else None."""
+    value = os.environ.get(_TABLE_ONLY_ENV)
+    if value is None or value == "" or model != "yam_real":
+        return None
+    try:
+        z = float(value)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=500, detail=f"{_TABLE_ONLY_ENV} must be a number, got {value!r}"
+        ) from exc
+    if not np.isfinite(z):
+        raise HTTPException(status_code=500, detail=f"{_TABLE_ONLY_ENV} must be finite")
+    return z
+
+
+def _table_holes(robot: Any, current: Any) -> list[tuple[float, float, float]]:
+    """Square cut-outs (centre x, centre y, half size) around each arm's base.
+
+    The base link and link 1 sit on or below the table plane by construction
+    (their spheres reach a few cm under it), so a solid plane would put every
+    state in collision. Link 1 only turns about the vertical joint-1 axis, which
+    passes through the base origin, so a square around that axis covering the
+    swept radius of both links is valid for every joint-1 angle.
+    """
+    import xml.etree.ElementTree as ET
+
+    import yaml
+
+    config = yaml.safe_load(Path(_yam_real_robot_config()).read_text(encoding="utf-8"))
+    kinematics = config["robot_cfg"]["kinematics"]
+    spheres_cfg = kinematics["collision_spheres"]
+    labels = [
+        name for name in kinematics["collision_link_names"] for _ in spheres_cfg.get(name, [])
+    ]
+    buffer = float(kinematics.get("collision_sphere_buffer", 0.0) or 0.0)
+    spheres = np.asarray(
+        robot.compute_kinematics(current).robot_spheres.detach().cpu(), dtype=np.float64
+    ).reshape(-1, 4)
+    if len(labels) != len(spheres):
+        raise HTTPException(
+            status_code=500,
+            detail=f"sphere count {len(spheres)} does not match config labels {len(labels)}",
+        )
+    joints = {
+        joint.get("name"): joint
+        for joint in ET.parse(kinematics["urdf_path"]).getroot().iter("joint")
+    }
+    holes: list[tuple[float, float, float]] = []
+    for side in ("left", "right"):
+        joint = joints.get(f"{side}_arm_joint")
+        origin = None if joint is None else joint.find("origin")
+        if origin is None:
+            raise HTTPException(status_code=500, detail=f"URDF has no {side}_arm_joint origin")
+        x, y, _ = (float(v) for v in origin.get("xyz", "0 0 0").split())
+        mask = np.array([label in (f"{side}_arm", f"{side}_link_1") for label in labels])
+        if not mask.any():
+            raise HTTPException(status_code=500, detail=f"no base spheres for {side}")
+        chosen = spheres[mask]
+        radial = np.linalg.norm(chosen[:, :2] - [x, y], axis=1) + chosen[:, 3]
+        holes.append((x, y, float(radial.max()) + buffer + _TABLE_HOLE_MARGIN_M))
+    return holes
+
+
+def _table_scene(z_top: float, holes: list[tuple[float, float, float]]) -> Any:
+    """A table slab with square cut-outs, as axis-aligned cuboids."""
+    from curobo.scene import Cuboid, Scene
+
+    x_min, x_max, y_min, y_max = _TABLE_EXTENT_M
+    z = z_top - _TABLE_THICKNESS_M / 2.0
+    boxes: list[tuple[float, float, float, float]] = []
+    # Split along x at every hole edge; in each x band, cut the y range.
+    edges = sorted({x_min, x_max, *(c - h for c, _, h in holes), *(c + h for c, _, h in holes)})
+    edges = [e for e in edges if x_min <= e <= x_max]
+    for left, right in zip(edges[:-1], edges[1:]):
+        if right - left <= 1e-6:
+            continue
+        middle = (left + right) / 2.0
+        cuts = sorted((cy - h, cy + h) for cx, cy, h in holes if cx - h <= middle <= cx + h)
+        start = y_min
+        for low, high in cuts:
+            if low > start:
+                boxes.append((left, right, start, low))
+            start = max(start, high)
+        if start < y_max:
+            boxes.append((left, right, start, y_max))
+    cuboids = [
+        Cuboid(
+            name=f"table_{index}",
+            dims=[x1 - x0, y1 - y0, _TABLE_THICKNESS_M],
+            pose=[(x0 + x1) / 2.0, (y0 + y1) / 2.0, z, 1.0, 0.0, 0.0, 0.0],
+        )
+        for index, (x0, x1, y0, y1) in enumerate(boxes)
+    ]
+    return Scene(cuboid=cuboids)
 
 
 _ROBOT_SEGMENTATION_DISTANCE_M = 0.05
@@ -477,6 +591,20 @@ def _scene(request: BaseRequest, robot: Any | None = None) -> Any | None:
             "observed scene is being discarded. Any plan returned is unsafe to execute."
         )
         return None
+    z_top = _table_only_z(request.model)
+    if z_top is not None:
+        if robot is None:
+            raise HTTPException(status_code=500, detail="table scene needs the planner")
+        holes = _table_holes(robot, _state(request, robot))
+        _LAST_SCENE_POINTS.pop("carved", None)
+        _LOGGER.warning(
+            "TABLE-ONLY SCENE (%s=%.3f): camera points ignored; table plane with base "
+            "cut-outs %s. Cables and objects seen by the camera are NOT avoided.",
+            _TABLE_ONLY_ENV,
+            z_top,
+            [tuple(round(v, 3) for v in hole) for hole in holes],
+        )
+        return _table_scene(z_top, holes)
     if request.scene_points_base64 is None:
         return None
     points = np.asarray(decode_numpy(request.scene_points_base64), dtype=np.float32)
@@ -492,6 +620,7 @@ def _scene(request: BaseRequest, robot: Any | None = None) -> Any | None:
             before = len(points)
             points = _carve_robot_points(request, robot, points)
             _LOGGER.info("robot carve (self-collision): %d -> %d points", before, len(points))
+            _LAST_SCENE_POINTS["carved"] = points
         except Exception as exc:
             raise HTTPException(
                 status_code=500, detail=f"robot point removal failed: {exc}"
@@ -557,7 +686,8 @@ def _planner(request: BaseRequest) -> Any:
             config = MotionPlannerCfg.create(
                 robot=robot,
                 scene_model=None,
-                collision_cache={"mesh": 1},
+                # Cuboids are the table-only scene; the mesh is the camera scene.
+                collision_cache={"mesh": 1, "cuboid": 16},
                 # Kept on. If a specific pair ever turns out to be a false
                 # positive, name it in ``self_collision_ignore`` in the robot
                 # config rather than disabling the whole term.
@@ -591,7 +721,7 @@ def _ik_solver(request: BaseRequest) -> Any:
             config = InverseKinematicsCfg.create(
                 robot=robot,
                 scene_model=None,
-                collision_cache={"mesh": 1},
+                collision_cache={"mesh": 1, "cuboid": 16},
                 num_seeds=32,
                 # Kept in step with the planner above. If IK screened
                 # self-collision while planning did not, IK would reject seeds
@@ -937,6 +1067,52 @@ def _sample_feasible(planner: Any, state: Any) -> bool | None:
     return bool(values[0]) if values.size else None
 
 
+def _dump_scene_collision(planner: Any, current: Any, goal_state: Any | None) -> None:
+    """Save and log what each endpoint's spheres overlap, if the dump is enabled."""
+    directory = os.environ.get(_DEBUG_DIR_ENV)
+    points = _LAST_SCENE_POINTS.get("carved")
+    if not directory or points is None:
+        return
+    try:
+        import time
+
+        arrays: dict[str, np.ndarray] = {"scene_points": np.asarray(points, dtype=np.float64)}
+        for name, state in (("start", current), ("goal", goal_state)):
+            if state is None:
+                continue
+            spheres = np.asarray(
+                planner.compute_kinematics(state).robot_spheres.detach().cpu(), dtype=np.float64
+            ).reshape(-1, 4)
+            arrays[f"{name}_spheres"] = spheres
+            arrays[f"{name}_joints"] = np.asarray(
+                state.position.detach().cpu(), dtype=np.float64
+            ).reshape(-1)
+            valid = spheres[:, 3] > 0
+            for index in np.flatnonzero(valid):
+                center, radius = spheres[index, :3], spheres[index, 3]
+                gaps = np.linalg.norm(arrays["scene_points"] - center, axis=1) - radius
+                nearest = int(np.argmin(gaps))
+                if gaps[nearest] < 0.01:
+                    close = int(np.count_nonzero(gaps < 0.0))
+                    _LOGGER.warning(
+                        "scene overlap %s sphere %d center %s r %.3f: nearest point %s gap "
+                        "%+.3f m, %d points inside",
+                        name,
+                        index,
+                        np.round(center, 3).tolist(),
+                        radius,
+                        np.round(arrays["scene_points"][nearest], 3).tolist(),
+                        gaps[nearest],
+                        close,
+                    )
+        path = Path(directory) / f"scene-collision-{time.strftime('%Y%m%d-%H%M%S')}.npz"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(path, **arrays)
+        _LOGGER.warning("scene-collision dump written: %s", path)
+    except Exception as exc:  # diagnostics must never turn a 422 into a 500
+        _LOGGER.warning("scene-collision dump failed: %s", exc)
+
+
 def _planning_failure_detail(
     result: Any,
     *,
@@ -974,6 +1150,13 @@ def _planning_failure_detail(
         goal_feasible = _sample_feasible(planner, goal_state)
         detail["constraints_goal"] = constraints_goal
         detail["goal_state_feasible"] = goal_feasible
+
+    if (
+        planner is not None
+        and current is not None
+        and (start_feasible is False or goal_feasible is False)
+    ):
+        _dump_scene_collision(planner, current, goal_state)
 
     if start_feasible is False:
         kind = _dominant_constraint(constraints_start) or "unknown"
