@@ -48,6 +48,7 @@ the existing bootstrap scripts through `pixi run providers-bootstrap`.
 | `mcp-call` | default | call one MCP tool of the running server |
 | `calibrate` | default | camera calibration |
 | `providers-bootstrap`, `providers-up` | default | build and start SAM3 and cuRobo |
+| `sam3-weights` | default | download the SAM3 weights into `models/huggingface` |
 | `build-msgs` | ros | build the AIRBOT message packages in `ros_ws` |
 | `vendor-up`, `vendor-down` | ros | start and stop the vendor runtime containers |
 | `ros-check` | ros | read-only check of the vendor ROS interface |

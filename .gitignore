@@ -11,6 +11,8 @@ dist/
 *.egg-info/
 artifacts/
 outputs/
+# Hugging Face model downloads (HF_HUB_CACHE, set in pixi.toml)
+/models/
 validation-output/
 .behavior-appdata/
 

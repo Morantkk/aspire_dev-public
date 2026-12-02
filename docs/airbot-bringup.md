@@ -562,9 +562,19 @@ access to the gated weights. `<profile>` is one of the names in
 
 ```bash
 pixi run providers-bootstrap --profile <profile>
+.venv-sam3/bin/hf auth login       # once per host; the token stays in ~/.cache/huggingface
+pixi run sam3-weights              # 3.45 GB into models/huggingface; rerun to resume
 export CAP_HARNESS_CUROBO_YAM_REAL_CONFIG="$PWD/src/cap_harness/yam_real/description/airbot_station/curobo/airbot_dual.yml"
-pixi run providers-up --profile <profile>
+pixi run providers-up --profile <profile> --ready-timeout 900
 ```
+
+The SAM3 service would download its weights on first start, but that can take
+longer than `providers-up` waits (300 s by default); download them first.
+`pixi run` sets `HF_HUB_CACHE` to `models/huggingface` in the repository
+(ignored by git), so the weights are not in `~/.cache`. Behind a proxy, set it
+in the terminal before the bootstrap and the download. cuRobo has no weights;
+it compiles its GPU kernels into `~/.cache/curobo` on first use, which is what
+the longer `--ready-timeout` is for.
 
 In another terminal, after `all provider services ready`:
 

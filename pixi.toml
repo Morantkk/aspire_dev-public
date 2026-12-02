@@ -23,6 +23,11 @@ libusb = "*"
 cap-harness = { path = ".", editable = true, extras = ["yam-real", "agent", "dev"] }
 opencv-contrib-python = ">=4.8,<4.12"
 
+[feature.system2.activation.env]
+# Model downloads (SAM3 weights) stay in the repository, not in ~/.cache.
+# The Hugging Face token stays in ~/.cache/huggingface/token.
+HF_HUB_CACHE = "${PIXI_PROJECT_ROOT}/models/huggingface"
+
 [feature.system2.tasks]
 test-airbot = "pytest tests/test_airbot_station.py -q"
 test-real = "pytest tests/test_airbot_station.py tests/test_yam_real_server.py tests/test_yam_real_adapter.py tests/test_yam_real_config.py tests/test_system2_runtime.py -q"
@@ -33,6 +38,9 @@ bringup = "python scripts/airbot/bringup.py"
 mcp-call = { cmd = "python scripts/airbot/mcp_call.py", env = { NO_PROXY = "127.0.0.1,localhost", no_proxy = "127.0.0.1,localhost" } }
 providers-bootstrap = "scripts/bootstrap_providers.sh --providers sam3,curobo"
 providers-up = "scripts/supervise_services.sh --providers sam3,curobo"
+# SAM3 weights (3.45 GB, gated: log in first with .venv-sam3/bin/hf auth login).
+# Rerun to resume an interrupted download. Plain HTTP was twice as fast as Xet here.
+sam3-weights = { cmd = ".venv-sam3/bin/hf download facebook/sam3 sam3.pt config.json", env = { HF_HUB_DISABLE_XET = "1" } }
 
 [feature.ros.dependencies]
 ros-jazzy-ros-base = "*"
