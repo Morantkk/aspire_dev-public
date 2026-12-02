@@ -106,6 +106,7 @@ class RealSenseCamera:
         resolution: tuple[int, int] = (640, 480),
         fps: int = 30,
         brightness: int = 10,
+        depth_preset: str | None = None,
     ) -> None:
         import pyrealsense2 as rs
 
@@ -130,7 +131,35 @@ class RealSenseCamera:
         self.profile = self._pipeline.start(config)
         self._align = rs.align(rs.stream.color)
         self._depth_scale = self.profile.get_device().first_depth_sensor().get_depth_scale()
+        # Before the exposure options: loading a preset rewrites them.
+        if depth_preset:
+            try:
+                self._apply_depth_preset(depth_preset)
+            except Exception:
+                self._pipeline.stop()  # release the device before refusing
+                raise
         self._configure_exposure(brightness)
+
+    def _apply_depth_preset(self, name: str) -> None:
+        """Select one of the device's depth presets by its name, e.g. "High Accuracy".
+
+        A preset trades depth coverage for confidence. The device keeps it until
+        it loses power, so a profile that stops naming one leaves the last one on.
+        """
+        rs = self._rs
+        sensor = self.profile.get_device().first_depth_sensor()
+        option = rs.option.visual_preset
+        limits = sensor.get_option_range(option)
+        presets = {
+            sensor.get_option_value_description(option, float(value)): float(value)
+            for value in range(int(limits.min), int(limits.max) + 1)
+        }
+        presets.pop(None, None)
+        if name not in presets:
+            raise ValueError(
+                f"RealSense {self.serial} has no depth preset {name!r}; it has {sorted(presets)}"
+            )
+        sensor.set_option(option, presets[name])
 
     def _configure_exposure(self, brightness: int) -> None:
         """Enable auto-exposure on whichever sensor owns the colour stream.
@@ -241,7 +270,11 @@ def open_station_camera(config: object, *, threaded: bool = True) -> Camera:
     """
     serial = str(getattr(config, "serial", "")).strip()
     resolution = tuple(getattr(config, "resolution", (640, 480)))
-    camera: Camera = RealSenseCamera(serial, resolution=(resolution[0], resolution[1]))
+    camera: Camera = RealSenseCamera(
+        serial,
+        resolution=(resolution[0], resolution[1]),
+        depth_preset=getattr(config, "depth_preset", None),
+    )
     return ThreadedCamera(camera) if threaded else camera
 
 

@@ -74,6 +74,10 @@ gripper:
   open: 1.0
 camera:
   role: top
+  # A D405 is passive stereo. At its default settings it reports low-confidence
+  # depth as points floating off surfaces and around the grippers, which the
+  # planner takes for obstacles. This preset drops that depth instead.
+  depth_preset: High Accuracy
   serial: '000000000000'
   resolution: [1280, 720]
   max_acquisition_elapsed_s: 0.5

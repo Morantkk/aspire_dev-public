@@ -598,7 +598,9 @@ collision-aware motion with the generated AIRBOT model.
      --sam3-url http://127.0.0.1:8114 --curobo-url http://127.0.0.1:8118
    ```
 
-2. **[HUMAN]** Put one small object (a cube of about 4 cm) on the table about
+2. **[HUMAN]** The table must have a matt, patterned surface, laid flat: the
+   fixed camera cannot measure a plain one (see "What cuRobo avoids" in the
+   reference). Put one small object (a cube of about 4 cm) on the table about
    0.35 m in front of the right arm base. Measure its position: `x` forward from
    the line between the arm bases, `y` to the left of the midpoint between them.
 3. Home, then localize. `pixi run mcp-call` prints each tool's arguments; use

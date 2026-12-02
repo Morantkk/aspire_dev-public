@@ -529,6 +529,12 @@ def main() -> None:
         worst = max(worst, gap)
         for side in SIDES:
             dense[f"{side}_{suffix}"] = spheres
+    # The base never moves, and its fat planning spheres reach below the table.
+    # Whatever depth returns inside them is the base or the table under it, so
+    # those points are carved with the robot instead of read as a collision the
+    # arm starts in. Moving links keep the tight set.
+    for side in SIDES:
+        dense[f"{side}_arm"] = dense[f"{side}_arm"] + planning[f"{side}_arm"]
     document = {
         "schema_version": 1,
         "purpose": "Segmentation-only sphere geometry: removes the live robot from camera "

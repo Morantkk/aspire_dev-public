@@ -138,6 +138,34 @@ The URDF is resolved relative to that file's description directory, and the
 segmentation spheres are read from `airbot_dual_segmentation_spheres.yml` beside
 it.
 
+### What cuRobo avoids
+
+cuRobo has no model of the bench. Its obstacles are the fixed camera's depth
+image, voxelized at 1 cm, minus the points that lie on the robot (the dense
+segmentation spheres plus 2 cm). A plan is refused when the arms already touch
+that scene where they stand: `start state infeasible (scene_collision)`. Wrong
+depth is therefore an obstacle. Three things keep it honest on this station:
+
+- **The table needs texture.** A D405 is passive stereo with no projector. On
+  a plain white table at 0.8 m it returned depth for 25 % of the pixels, and
+  most of the table cells it did return floated more than 3 cm above the
+  surface. A matt cloth with an irregular pattern, laid flat and fixed, gave
+  76 % and a measured table. Folds in the cloth are real obstacles.
+- **`camera.depth_preset: High Accuracy`** in the profile. At the default
+  settings the near gripper's depth bleeds into the pixels around it, which
+  puts phantom points beside the gripper, just outside the carve. This preset
+  drops low-confidence depth instead (46 % of pixels remain).
+- **The base's planning spheres are part of its segmentation set.** They are
+  4.7 cm balls that reach below the table surface, so the table beside the
+  base would otherwise be inside them. The base does not move; moving links
+  keep the tight set.
+
+Not in any model: the wrist cameras with their brackets, and the cables. The
+fixed camera sees them as obstacles next to the arm. A cable hanging from the
+right wrist did block goals over the middle of the table; for that case the
+cuRobo service has a table-only scene (`CAP_HARNESS_CUROBO_TABLE_ONLY_Z`, see
+[optional backends](optional-backends.md)).
+
 ## Station description
 
 `scripts/build_airbot_station.py` generates the whole description from the

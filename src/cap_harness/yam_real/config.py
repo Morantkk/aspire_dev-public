@@ -191,6 +191,8 @@ class YamCameraConfig:
     max_acquisition_elapsed_s: float
     intrinsics: np.ndarray
     base_from_camera: np.ndarray
+    depth_preset: str | None = None
+    """RealSense depth preset by name ("High Accuracy"); None leaves the device's own."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -540,6 +542,7 @@ def load_yam_station_config(
         base_from_camera=_homogeneous(
             top_calibration.get("T_base_from_camera"), "top T_base_from_camera"
         ),
+        depth_preset=str(raw_camera["depth_preset"]) if raw_camera.get("depth_preset") else None,
     )
 
     # Image-only cameras. Optional, so a bench that has not wired them still

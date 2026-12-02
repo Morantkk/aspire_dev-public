@@ -63,6 +63,9 @@ def test_profile_selects_the_airbot_bridge(config):
     assert set(config.airbot.namespaces) == set(SIDES)
     assert config.airbot.gripper_open_m == pytest.approx(0.072)
     assert load_yam_station_config("yam-example").airbot is None
+    # The fixed D405 drops low-confidence depth; a profile that says nothing keeps the device's.
+    assert config.camera.depth_preset == "High Accuracy"
+    assert load_yam_station_config("yam-example").camera.depth_preset is None
 
 
 def test_arms_are_identified_by_serial_not_can_interface(config, tmp_path):
@@ -201,6 +204,21 @@ def test_planning_spheres_keep_the_arms_apart_at_reference_poses(config, model):
             world[side] = np.vstack(centres), np.concatenate(radii)
         gap = np.linalg.norm(world["left"][0][:, None] - world["right"][0][None], axis=2)
         assert np.all(gap > world["left"][1][:, None] + world["right"][1][None] + 0.05)
+
+
+def test_depth_inside_the_base_planning_spheres_is_carved_with_the_robot(config):
+    # The base's planning spheres reach below the table. Depth returned inside
+    # them must count as robot, or the arm starts every plan in collision.
+    curobo = config.model_xml.parent / "curobo"
+    planning = yaml.safe_load((curobo / "airbot_dual.yml").read_text("utf-8"))
+    planning = planning["robot_cfg"]["kinematics"]["collision_spheres"]
+    dense = yaml.safe_load((curobo / "airbot_dual_segmentation_spheres.yml").read_text("utf-8"))
+    dense = dense["collision_spheres"]
+    for side in SIDES:
+        assert all(sphere in dense[f"{side}_arm"] for sphere in planning[f"{side}_arm"])
+        # Moving links keep the tight set: nothing as fat as a planning sphere.
+        fattest = min(sphere["radius"] for sphere in planning[f"{side}_link_2"])
+        assert all(sphere["radius"] < fattest for sphere in dense[f"{side}_link_2"])
 
 
 def test_curobo_service_resolves_a_configured_station(config, monkeypatch):
