@@ -119,6 +119,75 @@ def test_a_state_without_both_arms_is_a_typed_rejection(provider, state):
     assert result.error.code is ErrorCode.INVALID_REQUEST
 
 
+# -- other starts, when the first solve does not converge -------------------
+
+#: A right-arm configuration far from READY. The pose it produces is reachable by
+#: construction, and the 20-step solve from READY does not get there.
+FAR = np.array([0.29, 3.43, 0.90, -0.93, 0.31, -1.73])
+
+
+def _pose_of(env, right_joints):
+    _, _, position, quat_xyzw = env.kin.forward_kinematics(READY, right_joints)
+    return Pose(
+        position=np.array(position),
+        quaternion_wxyz=np.array(quat_xyzw)[[3, 0, 1, 2]],
+        frame="world",
+    )
+
+
+def test_a_reachable_pose_the_first_solve_misses_is_found_from_another_start(env, provider, state):
+    """Not converging from the measured pose is not the same as unreachable.
+
+    On the AIRBOT bench three of seven refusals in one task were poses the arm
+    could reach. The agent then gave up approaches that were available to it.
+    """
+    target = _pose_of(env, FAR)
+
+    result = provider.solve_ik(target, state, arm="right")
+
+    assert result.ok is True, result.error
+    assert result.diagnostics["seed"] != "current"
+    assert result.diagnostics["attempts"] > 1
+    # The solution reaches the pose, orientation included, inside the joint limits.
+    reached = _pose_of(env, result.joint_positions)
+    assert np.linalg.norm(reached.position - target.position) <= 0.01
+    assert abs(float(np.dot(reached.quaternion_wxyz, target.quaternion_wxyz))) > np.cos(0.025)
+    limits = np.asarray(env.kin.model.jnt_range)[8:14]
+    assert np.all(result.joint_positions >= limits[:, 0] - 1e-6)
+    assert np.all(result.joint_positions <= limits[:, 1] + 1e-6)
+    # The caller is told how far the arm has to reconfigure to get there.
+    change = np.max(np.abs(result.joint_positions - state.joint_positions["right"]))
+    assert result.diagnostics["max_joint_change_rad"] == pytest.approx(change)
+
+
+def test_a_retried_solve_is_repeatable(env, provider, state):
+    """The other starts are fixed, so the same question gets the same joints."""
+    target = _pose_of(env, FAR)
+
+    first = provider.solve_ik(target, state, arm="right")
+    second = provider.solve_ik(target, state, arm="right")
+
+    assert first.ok and second.ok
+    np.testing.assert_array_equal(first.joint_positions, second.joint_positions)
+
+
+def test_a_pose_that_converges_at_once_is_not_retried(provider, state):
+    result = provider.solve_ik(state.end_effector_poses["right"], state, arm="right")
+
+    assert result.diagnostics["seed"] == "current"
+    assert result.diagnostics["attempts"] == 1
+
+
+def test_an_unreachable_pose_is_refused_after_every_start(provider, state):
+    far = Pose(position=[5.0, 5.0, 5.0], quaternion_wxyz=[1.0, 0.0, 0.0, 0.0], frame="world")
+
+    result = provider.solve_ik(far, state, arm="right")
+
+    assert result.ok is False
+    assert result.error.code is ErrorCode.IK_UNREACHABLE
+    assert result.error.details["attempts"] > 1
+
+
 # -- the strategy that selects it ------------------------------------------
 
 

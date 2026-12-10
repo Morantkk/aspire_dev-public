@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "bundle_id": "airbot-bench-20261129-145113",
+  "station": "airbot-bench",
+  "captured_at": "2026-11-29T14:09:08.872356+00:00",
+  "calibration_sha256": "efe2b892c49ce8c8af5f96737b992bb99f2d76bff5be8c980c371dcf7b050484",
+  "cameras": {
+    "top": {
+      "serial": "260322271550",
+      "resolution": [
+        1280,
+        720
+      ],
+      "intrinsics": [
+        [
+          657.5873413085938,
+          0.0,
+          635.083984375
+        ],
+        [
+          0.0,
+          655.6790771484375,
+          351.9395446777344
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ]
+    }
+  },
+  "provenance": {
+    "method": "tabletop board via left wrist (tsai)",
+    "translation_rms_mm": 2.556963376539822,
+    "rotation_rms_deg": 0.39044194630653933,
+    "sample_count": 15,
+    "arm": "left",
+    "model_xml": "/home/admin01/projects/aspire_dev/src/cap_harness/yam_real/description/airbot_station/station.xml"
+  }
+}

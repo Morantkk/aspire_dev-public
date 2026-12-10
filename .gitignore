@@ -20,3 +20,4 @@ validation-output/
 .pixi/
 ros_ws/install/
 ros_ws/log/
+bringup-reports/sweeps/

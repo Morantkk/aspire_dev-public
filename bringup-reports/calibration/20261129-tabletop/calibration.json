@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "camera_name": "top",
+  "camera_serial": "260322271550",
+  "mode": "fixed",
+  "arm": "left",
+  "parent_frame": "world",
+  "model_xml": "/home/admin01/projects/aspire_dev/src/cap_harness/yam_real/description/airbot_station/station.xml",
+  "resolution": [
+    1280,
+    720
+  ],
+  "intrinsics": [
+    [
+      657.5873413085938,
+      0.0,
+      635.083984375
+    ],
+    [
+      0.0,
+      655.6790771484375,
+      351.9395446777344
+    ],
+    [
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "distortion": [
+    -0.05502401292324066,
+    0.05980625003576279,
+    0.0007844134233891964,
+    0.00030706016696058214,
+    -0.020315667614340782
+  ],
+  "board": {
+    "squares_x": 9,
+    "squares_y": 7,
+    "square_length_m": 0.045,
+    "marker_length_m": 0.033,
+    "dictionary": "DICT_5X5_1000"
+  },
+  "captured_at": "2026-11-29T14:09:08.872356+00:00",
+  "solution": {
+    "method": "tabletop board via left wrist (tsai)",
+    "T_parent_from_camera": [
+      [
+        -0.02831569093368165,
+        -0.7227982401660229,
+        0.6904787655387014,
+        -0.08851405496058784
+      ],
+      [
+        -0.9994137240133305,
+        0.007170944126815152,
+        -0.03347813934700174,
+        0.019387531442976315
+      ],
+      [
+        0.019246555555615413,
+        -0.6910219110659451,
+        -0.722577531152204,
+        0.550016732500721
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "translation_rms_mm": 2.556963376539822,
+    "rotation_rms_deg": 0.39044194630653933,
+    "sample_count": 15
+  }
+}
