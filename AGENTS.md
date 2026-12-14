@@ -33,6 +33,10 @@ is already exposed.
 When using low-level cap action tools like `move_to_pose`, reduce the pauses between action tool calling.
 The system need more continous execution without significant delay.
 
+When the session advertises `cap_start_task_episode`, follow the task recording
+steps in the [agent operating guide](docs/system2-agent-guide.md). Keep startup
+outside the episode, and take the task's completion criteria from the operator prompt.
+
 ## Initiative and follow-through
 
 When the user expresses intent to perform new work or fix an existing issue, persist until the
