@@ -1,0 +1,92 @@
+# Bimanual AIRBOT Play (G2 gripper) reference profile.
+#
+# NOT calibrated: the camera serials, the calibration bundle and the mount
+# geometry are placeholders. See docs/airbot-real.md before any motion.
+schema_version: 1
+station: airbot-example
+base_frame: world
+default_arm: right
+arm_aliases:
+  primary: right
+  secondary: left
+calibration:
+  bundle: calibration/airbot-example-v0
+  manifest_sha256: 384badb217c9befa0e96188bc6d11f398211083f77be8a8353c2f186d4db160e
+# The vendor fsm_node owns CAN, gains and gravity compensation; the arm server
+# bridges to it over ROS 2. Each arm's namespace is its serial number.
+arm_driver: airbot_ros2
+airbot:
+  namespaces:
+    left: PZ51C02530000708
+    right: PZ51C02521000620
+  gripper_open_m: 0.072
+arms:
+  left:
+    host: 127.0.0.1
+    port: 11333
+    joint_names: [left_joint1, left_joint2, left_joint3, left_joint4, left_joint5, left_joint6]
+    base_transform:
+    - [1.0, 0.0, 0.0, 0.0]
+    - [0.0, 1.0, 0.0, 0.4]
+    - [0.0, 0.0, 1.0, -0.008256536]
+    - [0.0, 0.0, 0.0, 1.0]
+    home_joints: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    ready_joints: [0.0, -1.1, 1.2, -1.571, 1.3, 1.571]
+  right:
+    host: 127.0.0.1
+    port: 11334
+    joint_names: [right_joint1, right_joint2, right_joint3, right_joint4, right_joint5, right_joint6]
+    base_transform:
+    - [0.9998332079, 0.0176202475, 0.004804513, -0.029787622]
+    - [-0.0176679957, 0.9997930582, 0.0100837869, -0.3880496876]
+    - [-0.0046258399, -0.0101669911, 0.999937615, -0.0060702555]
+    - [0.0, 0.0, 0.0, 1.0]
+    home_joints: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    ready_joints: [0.0, -1.1, 1.2, -1.571, 1.3, 1.571]
+joint_limits:
+  lower: [-3.1416, -2.9671, -0.087266, -3.0107, -1.7628, -3.0107]
+  upper: [2.0944, 0.17453, 3.1416, 3.0107, 1.7628, 3.0107]
+planning_workspace:
+  lower: [-0.5, -0.9, -0.05]
+  upper: [0.9, 0.9, 1.0]
+model:
+  xml: yam_real/description/airbot_station/station.xml
+  urdf: yam_real/description/airbot_station/station.urdf
+controller:
+  control_frequency_hz: 30.0
+  command_stream_hz: 60.0
+  follower_hold_frequency_hz: 100.0
+  rpc_timeout_s: 0.1
+  close_timeout_s: 2.0
+  final_joint_tolerance_rad: 0.03
+  max_tracking_error_rad: 0.15
+  max_joint_velocity_rad_s: 0.2
+  # Gains drive the off-robot MuJoCo station only. On hardware the vendor
+  # runtime owns them; the arm server reads kp solely to tell a stiff target
+  # (kp > 0) from a hand-guiding request (arm kp all zero).
+  kp: [80.0, 80.0, 80.0, 40.0, 40.0, 40.0, 10.0]
+  kd: [5.0, 5.0, 5.0, 1.5, 1.5, 1.5, 0.5]
+  gripper_velocity_limit: 2.0
+  gripper_torque_limit_nm: 0.5
+  gripper_full_travel_s: 2.0
+gripper:
+  closed: 0.0
+  open: 1.0
+camera:
+  role: top
+  # A D405 is passive stereo. At its default settings it reports low-confidence
+  # depth as points floating off surfaces and around the grippers, which the
+  # planner takes for obstacles. This preset drops that depth instead.
+  depth_preset: High Accuracy
+  serial: '000000000000'
+  resolution: [1280, 720]
+  max_acquisition_elapsed_s: 0.5
+aux_cameras:
+- role: wrist_left
+  serial: '000000000001'
+  resolution: [640, 480]
+  max_acquisition_elapsed_s: 0.5
+- role: wrist_right
+  serial: '000000000002'
+  resolution: [640, 480]
+  max_acquisition_elapsed_s: 0.5

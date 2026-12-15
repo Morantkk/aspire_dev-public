@@ -1,0 +1,23 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+validation-artifacts/
+.venv*/
+.uv-cache/
+.libero/
+build/
+dist/
+*.egg-info/
+artifacts/
+outputs/
+# Hugging Face model downloads (HF_HUB_CACHE, set in pixi.toml)
+/models/
+validation-output/
+.behavior-appdata/
+
+# pixi and the colcon workspace for the AIRBOT message packages
+.pixi/
+ros_ws/install/
+ros_ws/log/
+bringup-reports/sweeps/

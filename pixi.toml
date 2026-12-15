@@ -1,0 +1,84 @@
+# Environments for the real-robot (System 2) path on a bimanual AIRBOT station.
+#
+#   default  CAP MCP server, calibration, bring-up checks and tests
+#   ros      arm servers: ROS 2 Jazzy plus the AIRBOT message packages
+#
+# The GPU providers (SAM3, cuRobo) keep their own source-built environments;
+# the `providers-*` tasks run the existing bootstrap scripts with pixi's uv.
+# Step-by-step use: docs/airbot-bringup.md.
+[workspace]
+name = "aspire-airbot"
+channels = ["robostack-jazzy", "conda-forge"]
+platforms = ["linux-64"]
+
+[dependencies]
+python = "3.12.*"
+uv = "*"
+
+[feature.system2.dependencies]
+# pyrealsense2's wheel links against the system libusb.
+libusb = "*"
+
+[feature.system2.pypi-dependencies]
+cap-harness = { path = ".", editable = true, extras = ["yam-real", "agent", "dev"] }
+opencv-contrib-python = ">=4.8,<4.12"
+
+[feature.system2.activation.env]
+# Model downloads (SAM3 weights) stay in the repository, not in ~/.cache.
+# The Hugging Face token stays in ~/.cache/huggingface/token.
+HF_HUB_CACHE = "${PIXI_PROJECT_ROOT}/models/huggingface"
+
+[feature.system2.tasks]
+test-airbot = "pytest tests/test_airbot_station.py -q"
+test-real = "pytest tests/test_airbot_station.py tests/test_yam_real_server.py tests/test_yam_real_adapter.py tests/test_yam_real_config.py tests/test_system2_runtime.py -q"
+# CAP MCP server and Viser page. Pass --station, --allow-motion, --sim ...
+system2 = "python -m cap_harness.agent"
+calibrate = "python -m cap_harness.yam_real.calibration"
+bringup = "python scripts/airbot/bringup.py"
+mcp-call = { cmd = "python scripts/airbot/mcp_call.py", env = { NO_PROXY = "127.0.0.1,localhost", no_proxy = "127.0.0.1,localhost" } }
+providers-bootstrap = "scripts/bootstrap_providers.sh --providers sam3,curobo"
+providers-up = "scripts/supervise_services.sh --providers sam3,curobo"
+# SAM3 weights (3.45 GB, gated: log in first with .venv-sam3/bin/hf auth login).
+# Rerun to resume an interrupted download. Plain HTTP was twice as fast as Xet here.
+sam3-weights = { cmd = ".venv-sam3/bin/hf download facebook/sam3 sam3.pt config.json", env = { HF_HUB_DISABLE_XET = "1" } }
+
+[feature.ros.dependencies]
+ros-jazzy-ros-base = "*"
+ros-jazzy-rmw-cyclonedds-cpp = "*"
+ros-jazzy-moveit-msgs = "*"
+colcon-common-extensions = "*"
+cmake = "*"
+ninja = "*"
+c-compiler = "*"
+cxx-compiler = "*"
+ros2-foxglove-bridge = "*"
+ros2-control-msgs = "*"
+ros2-pal-statistics-msgs = "*"
+
+[feature.ros.pypi-dependencies]
+cap-harness = { path = ".", editable = true }
+portal = ">=3.7.3"
+mujoco = "==3.3.0"
+
+[feature.ros.activation.env]
+# Must match the vendor runtime containers (scripts/airbot/vendor_up.sh).
+RMW_IMPLEMENTATION = "rmw_cyclonedds_cpp"
+CYCLONEDDS_URI = "${PIXI_PROJECT_ROOT}/scripts/airbot/cyclonedds.xml"
+ROS_DOMAIN_ID = "199"
+ROS_STATIC_PEERS = "127.0.0.1"
+
+[feature.ros.tasks]
+build-msgs = "colcon --log-base ros_ws/log build --base-paths ros_ws/src --build-base ros_ws/build --install-base ros_ws/install --cmake-args -G Ninja"
+# Vendor runtime, one container per UP CAN interface (or -i <can> ...): pixi run -e ros2 vendor-up
+vendor-up = "scripts/airbot/vendor_up.sh"
+vendor-down = "scripts/airbot/vendor_down.sh"
+# pixi run -e ros2 arm-server left --station <station>
+arm-server = "scripts/airbot/arm_server.sh -m cap_harness.yam_real.server.launch"
+# Read-only check of the vendor ROS interface for both arms.
+ros-check = "scripts/airbot/arm_server.sh scripts/airbot/ros_check.py"
+# Stand-in for the vendor runtime, for a dry run without arms.
+fake-vendor = "scripts/airbot/arm_server.sh scripts/airbot/fake_vendor.py"
+
+[environments]
+default = { features = ["system2"], solve-group = "system2" }
+ros2 = { features = ["ros"], solve-group = "ros" }
